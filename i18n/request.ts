@@ -3,10 +3,22 @@ import { hasLocale } from 'next-intl'
 import { locale as localeParam } from 'next/root-params'
 import { routing } from './routing'
 
-export default getRequestConfig(async () => {
-	// Read straight from the `[locale]` route param (no request headers), so
-	// pages can be prerendered with Cache Components.
-	const requested = await localeParam()
+/**
+ * Pages read the locale from the `[locale]` route param (no request headers),
+ * so they can be prerendered with Cache Components. Server Actions have no
+ * route, where root params throw; there next-intl's request locale (set by the
+ * proxy from the URL) is used instead.
+ */
+async function getLocaleFromRoute() {
+	try {
+		return await localeParam()
+	} catch {
+		return undefined
+	}
+}
+
+export default getRequestConfig(async ({ requestLocale }) => {
+	const requested = (await getLocaleFromRoute()) ?? (await requestLocale)
 	const locale = hasLocale(routing.locales, requested)
 		? requested
 		: routing.defaultLocale
