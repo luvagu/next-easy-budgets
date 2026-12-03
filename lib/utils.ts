@@ -85,12 +85,16 @@ export function getDueDateStatus(dueDate: string | null | undefined) {
 	return { isOverdue: days < 0, isDueToday: days === 0 }
 }
 
+/** Half a cent: amounts are stored as float32 (`real`), so sums can land a hair under the debt. */
+export const PAID_TOLERANCE = 0.005
+
 export function isLoanPaid(loan: {
 	installmensTotal?: number | null
 	totalDebt?: number | null
 }) {
+	const totalDebt = loan.totalDebt ?? 0
+
 	return (
-		(loan.installmensTotal ?? 0) >= (loan.totalDebt ?? 0) &&
-		(loan.totalDebt ?? 0) > 0
+		totalDebt > 0 && (loan.installmensTotal ?? 0) >= totalDebt - PAID_TOLERANCE
 	)
 }
