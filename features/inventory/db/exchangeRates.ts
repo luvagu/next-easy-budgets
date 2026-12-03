@@ -17,16 +17,6 @@ export async function getAllExchangeRates() {
 		.orderBy(ExchangeRatesCacheTable.currencyCode)
 }
 
-export async function getExchangeRate(currencyCode: string) {
-	'use cache'
-
-	cacheTag(getExchangeRatesGlobalTag())
-
-	return await db.query.ExchangeRatesCacheTable.findFirst({
-		where: (fields, { eq }) => eq(fields.currencyCode, currencyCode),
-	})
-}
-
 export async function upsertExchangeRate(
 	currencyCode: string,
 	rateToUsd: number,

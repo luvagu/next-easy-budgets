@@ -1,5 +1,4 @@
 import { ENTRY_TYPES } from '@/constants/types'
-import { updateTag } from 'next/cache'
 
 type CACHE_TAG =
 	| typeof ENTRY_TYPES.BUDGETS
@@ -27,8 +26,4 @@ export function getIdTag(tag: CACHE_TAG, id: string) {
 
 export function getItemsTag(tag: CACHE_TAG, parentId: string) {
 	return `items:${parentId}-${tag}` as const
-}
-
-export function clearFullCache() {
-	updateTag('*')
 }

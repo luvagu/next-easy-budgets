@@ -76,24 +76,6 @@ export type DeleteEntry =
 	| typeof ENTRY_TYPES.EXPENSE
 	| typeof ENTRY_TYPES.INSTALLMENT
 
-export const CACHE_TAGS = {
-	budgets: ENTRY_TYPES.BUDGETS,
-	expenses: ENTRY_TYPES.EXPENSES,
-	loans: ENTRY_TYPES.LOANS,
-	installments: ENTRY_TYPES.INSTALLMENTS,
-	todos: ENTRY_TYPES.TODOS,
-	inventory: 'inventory',
-	categories: 'categories',
-	invoices: 'invoices',
-	exchangeRates: 'exchange_rates',
-} as const
-
-export type GrigEntryTypes =
-	| typeof ENTRY_TYPES.BUDGET
-	| typeof ENTRY_TYPES.BUDGETS
-	| typeof ENTRY_TYPES.LOAN
-	| typeof ENTRY_TYPES.LOANS
-
 export type SharedEntryFields = {
 	id: string
 	name: string
@@ -105,19 +87,6 @@ export type SharedEntryFields = {
 	availableQuota?: number | null
 	dueAmount?: number | null
 	dueDate?: string | null
-	amount?: number | null
-	bgColor: CardBgColors
-	isArchived?: boolean
-	createdAt?: Date
-	updatedAt?: Date
-}
-
-export type BudgetEntryFields = {
-	id: string
-	name: string
-	totalQuota?: number | null
-	expensesTotal?: number | null
-	availableQuota?: number | null
 	amount?: number | null
 	bgColor: CardBgColors
 	isArchived?: boolean
@@ -137,15 +106,6 @@ export type LoanEntryFields = {
 	isArchived?: boolean
 	createdAt?: Date
 	updatedAt?: Date
-}
-
-export type TodoEntryFields = {
-	id: string
-	name: string
-	clerkUserId: string
-	createdAt: Date
-	updatedAt: Date
-	completed: boolean
 }
 
 export type GridEntriesArray = SharedEntryFields[]
@@ -240,21 +200,4 @@ export type LoanTypeTabs = typeof TABS.FOR | typeof TABS.AGAINST
 
 export type UserSettings = {
 	selectedLoanTypeTab: LoanTypeTabs
-}
-
-export type BudgetsSummary = {
-	grandBudgetsTotalQuota: number
-	grandBudgetsExpensesTotal: number
-	grandBudgetsAvailableQuota: number
-}
-
-export type LoansSummaryGroup = {
-	grandLoansTotalDebt: number
-	grandLoansInstallemtsTotal: number
-	grandLoansDueAmoutTotal: number
-}
-
-export type LoansSummary = {
-	for: LoansSummaryGroup
-	against: LoansSummaryGroup
 }

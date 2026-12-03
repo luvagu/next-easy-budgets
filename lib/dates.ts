@@ -4,12 +4,6 @@
  * are only turned into a Date (at local midnight) to display or compare.
  */
 
-const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/
-
-export function isDateOnlyString(value: unknown): value is string {
-	return typeof value === 'string' && DATE_ONLY_RE.test(value)
-}
-
 /** Local calendar date of `date` as `YYYY-MM-DD`. */
 export function toDateString(date: Date) {
 	const year = String(date.getFullYear()).padStart(4, '0')
