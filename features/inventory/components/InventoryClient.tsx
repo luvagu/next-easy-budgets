@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, useTransition } from 'react'
 import { InventoryTable } from './InventoryTable'
 import { getDashboardStats, getInventoryInsights } from '../actions/dashboard'
 import { refreshExchangeRates } from '../actions/exchangeRates'
+import { useRegionFeatures } from '../lib/useRegionFeatures'
 import type { DashboardStats, InventoryInsights } from '../types/inventory'
 
 /**
@@ -16,6 +17,8 @@ export function InventoryClient({ title }: { title: string }) {
 	const [rates, setRates] = useState<Record<string, number>>({})
 	const [ratesRequested, setRatesRequested] = useState(false)
 	const [, startTransition] = useTransition()
+	const region = useRegionFeatures()
+	const calculatorEnabled = region.has('replacementCost')
 
 	const loadStats = useCallback(() => {
 		startTransition(async () => {
@@ -33,7 +36,8 @@ export function InventoryClient({ title }: { title: string }) {
 	}, [loadStats])
 
 	useEffect(() => {
-		if (!ratesRequested) return
+		// Rates are only fetched where the calculator applies
+		if (!ratesRequested || !calculatorEnabled) return
 
 		refreshExchangeRates()
 			.then(result => {
@@ -45,7 +49,7 @@ export function InventoryClient({ title }: { title: string }) {
 				)
 			})
 			.catch(() => {})
-	}, [ratesRequested])
+	}, [ratesRequested, calculatorEnabled])
 
 	return (
 		<InventoryTable
@@ -54,6 +58,12 @@ export function InventoryClient({ title }: { title: string }) {
 			insights={insights}
 			exchangeRates={rates}
 			onNeedRates={() => setRatesRequested(true)}
+			calculatorEnabled={calculatorEnabled}
+			region={{
+				setting: region.setting,
+				detected: region.detected,
+				onSave: region.setSetting,
+			}}
 			onStatsRefresh={loadStats}
 		/>
 	)

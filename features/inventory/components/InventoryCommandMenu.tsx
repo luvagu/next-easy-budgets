@@ -16,6 +16,7 @@ import {
 	AlertTriangleIcon,
 	BanIcon,
 	CalculatorIcon,
+	GlobeIcon,
 	DownloadIcon,
 	HistoryIcon,
 	LayersIcon,
@@ -40,6 +41,7 @@ export function InventoryCommandMenu({
 	onAddItem,
 	onExportAll,
 	onCalculator,
+	onRegion,
 	onBulkUpload,
 	onSalesHistory,
 	onTaxonomy,
@@ -51,7 +53,8 @@ export function InventoryCommandMenu({
 	onRegisterSale: () => void
 	onAddItem: () => void
 	onExportAll: () => void
-	onCalculator: () => void
+	onCalculator?: () => void
+	onRegion: () => void
 	onBulkUpload: () => void
 	onSalesHistory: () => void
 	onTaxonomy: () => void
@@ -105,10 +108,12 @@ export function InventoryCommandMenu({
 						<DownloadIcon aria-hidden />
 						{t('label_export_all')}
 					</CommandItem>
-					<CommandItem onSelect={run(onCalculator)}>
-						<CalculatorIcon aria-hidden />
-						{t('label_calculator')}
-					</CommandItem>
+					{onCalculator && (
+						<CommandItem onSelect={run(onCalculator)}>
+							<CalculatorIcon aria-hidden />
+							{t('label_calculator')}
+						</CommandItem>
+					)}
 					<CommandItem onSelect={run(onBulkUpload)}>
 						<UploadIcon aria-hidden />
 						{t('label_bulk_upload')}
@@ -119,7 +124,11 @@ export function InventoryCommandMenu({
 					</CommandItem>
 					<CommandItem onSelect={run(onTaxonomy)}>
 						<TagsIcon aria-hidden />
-						{t('label_manage_taxonomy')}
+						{t('label_manage_taxonomy')}{' '}
+					</CommandItem>
+					<CommandItem onSelect={run(onRegion)}>
+						<GlobeIcon aria-hidden />
+						{t('label_region')}
 					</CommandItem>
 				</CommandGroup>
 

@@ -47,6 +47,8 @@ import { AddStockDialog } from './AddStockDialog'
 import { SalePanel } from './SalePanel'
 import { BulkUploadDialog } from './BulkUploadDialog'
 import { ReplacementCostCalculator } from './ReplacementCostCalculator'
+import { RegionDialog } from './RegionDialog'
+import type { RegionSetting } from '../lib/region'
 import { SalesHistoryDialog } from './SalesHistoryDialog'
 import { ManageTaxonomyDialog } from './ManageTaxonomyDialog'
 import {
@@ -129,6 +131,13 @@ interface InventoryTableProps {
 	insights: InventoryInsightsData | null
 	exchangeRates: Record<string, number>
 	onNeedRates: () => void
+	/** The regional Replacement Cost Calculator applies to this user. */
+	calculatorEnabled: boolean
+	region: {
+		setting: RegionSetting
+		detected: string | null
+		onSave: (value: RegionSetting) => Promise<void>
+	}
 	onStatsRefresh: () => void
 }
 
@@ -138,6 +147,8 @@ export function InventoryTable({
 	insights,
 	exchangeRates,
 	onNeedRates,
+	calculatorEnabled,
+	region,
 	onStatsRefresh,
 }: InventoryTableProps) {
 	const t = useTranslations('inventory')
@@ -169,6 +180,11 @@ export function InventoryTable({
 	const [saleOpen, setSaleOpen] = useState(false)
 	const [bulkUploadOpen, setBulkUploadOpen] = useState(false)
 	const [calcOpen, setCalcOpen] = useState(false)
+	const [regionOpen, setRegionOpen] = useState(false)
+	const openCalculator = () => {
+		onNeedRates()
+		setCalcOpen(true)
+	}
 	const [historyOpen, setHistoryOpen] = useState(false)
 	const [taxonomyOpen, setTaxonomyOpen] = useState(false)
 	const [commandOpen, setCommandOpen] = useState(false)
@@ -795,10 +811,8 @@ export function InventoryTable({
 					setEditItem(null)
 					setItemFormOpen(true)
 				}}
-				onCalculator={() => {
-					onNeedRates()
-					setCalcOpen(true)
-				}}
+				onCalculator={calculatorEnabled ? openCalculator : undefined}
+				onRegion={() => setRegionOpen(true)}
 				onBulkUpload={() => setBulkUploadOpen(true)}
 				onSalesHistory={() => setHistoryOpen(true)}
 				onExportAll={handleExportAll}
@@ -1133,10 +1147,8 @@ export function InventoryTable({
 					setItemFormOpen(true)
 				}}
 				onExportAll={handleExportAll}
-				onCalculator={() => {
-					onNeedRates()
-					setCalcOpen(true)
-				}}
+				onCalculator={calculatorEnabled ? openCalculator : undefined}
+				onRegion={() => setRegionOpen(true)}
 				onBulkUpload={() => setBulkUploadOpen(true)}
 				onSalesHistory={() => setHistoryOpen(true)}
 				onTaxonomy={() => setTaxonomyOpen(true)}
@@ -1170,11 +1182,21 @@ export function InventoryTable({
 				onSuccess={handleFormSuccess}
 			/>
 
-			<ReplacementCostCalculator
-				open={calcOpen}
-				onOpenChange={setCalcOpen}
-				exchangeRates={exchangeRates}
-				defaultUsdAmount={cartTotal}
+			{calculatorEnabled && (
+				<ReplacementCostCalculator
+					open={calcOpen}
+					onOpenChange={setCalcOpen}
+					exchangeRates={exchangeRates}
+					defaultUsdAmount={cartTotal}
+				/>
+			)}
+
+			<RegionDialog
+				open={regionOpen}
+				onOpenChange={setRegionOpen}
+				setting={region.setting}
+				detected={region.detected}
+				onSave={region.onSave}
 			/>
 
 			<SalesHistoryDialog
