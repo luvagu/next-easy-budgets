@@ -79,6 +79,9 @@ export async function deleteCategory(id: string) {
 			message: isSuccess ? t('success_generic') : t('error_generic'),
 		}
 	} catch (err) {
-		return { error: true, message: (err as Error).message ?? t('error_generic') }
+		return {
+			error: true,
+			message: (err as Error).message ?? t('error_generic'),
+		}
 	}
 }

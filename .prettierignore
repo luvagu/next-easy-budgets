@@ -1,0 +1,10 @@
+node_modules
+.next
+out
+build
+coverage
+package-lock.json
+drizzle/migrations
+next-env.d.ts
+# shadcn-generated components keep their upstream formatting
+components/ui

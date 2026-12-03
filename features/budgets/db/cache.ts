@@ -1,5 +1,10 @@
 import { ENTRY_TYPES } from '@/constants/types'
-import { getGlobalTag, getIdTag, getItemsTag, getUserTag } from '@/lib/dataCache'
+import {
+	getGlobalTag,
+	getIdTag,
+	getItemsTag,
+	getUserTag,
+} from '@/lib/dataCache'
 import { updateTag } from 'next/cache'
 
 // ─── Budgets ─────────────────────────────────────────

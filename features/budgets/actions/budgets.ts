@@ -11,15 +11,15 @@ import { z } from 'zod'
 import {
 	createBudget as createBudgetDB,
 	deleteBudget as deleteBudgetDB,
+	setBudgetArchived as setBudgetArchivedDB,
 	updateBudget as updateBudgetDB,
 	createExpense as createExpenseDB,
 	deleteExpense as deleteExpenseDB,
+	deleteExpenses as deleteExpensesDB,
 	updateBudgetExpenses as updateBudgetExpensesDB,
 	moveBudgetExpenses as moveBudgetExpensesDB,
 } from '@/features/budgets/db/budgets'
-import { redirect } from 'next/navigation'
-import { getLocale, getTranslations } from 'next-intl/server'
-import { TABS } from '@/constants/types'
+import { getTranslations } from 'next-intl/server'
 
 const BudgetEntrySchema = getBudgetEntrySchema()
 const EntryItemSchema = getEntryItemSchema()
@@ -28,9 +28,11 @@ const MoveItemsSchema = getMoveItemsSchema({})
 
 export async function createBudget(
 	unsafeData: z.infer<typeof BudgetEntrySchema>,
-): Promise<{ error: boolean; message: string; reason?: string } | undefined> {
+): Promise<
+	| { error: true; message: string; reason?: string }
+	| { error: false; message: string; id: string }
+> {
 	const { userId } = await auth()
-	const locale = await getLocale()
 	const t = await getTranslations('server_messages')
 
 	const { success, data } = BudgetEntrySchema.safeParse(unsafeData)
@@ -54,16 +56,17 @@ export async function createBudget(
 		return {
 			error: true,
 			message: errorMessage,
-			reason: t('error_budget_not_unique', { name: data.name }),
 		}
 	}
 
-	if (newBudget != null) {
-		redirect(
-			`/${locale}/dashboard/budget/${newBudget.id}/edit?tab=${TABS.DETAILS}`,
-		)
-	} else {
-		redirect(`/${locale}/dashboard?tab=${TABS.BUDGETS}`)
+	if (newBudget == null) {
+		return { error: true, message: errorMessage }
+	}
+
+	return {
+		error: false,
+		message: t('success_creating_budget'),
+		id: newBudget.id,
 	}
 }
 
@@ -98,7 +101,6 @@ export async function updateBudget(
 		return {
 			error: true,
 			message: errorMessage,
-			reason: t('error_budget_not_unique', { name: data.name }),
 		}
 	}
 }
@@ -121,12 +123,40 @@ export async function deleteBudget(id: string) {
 	}
 }
 
+export async function archiveBudget(
+	id: string,
+	isArchived: boolean,
+): Promise<{ error: boolean; message: string; reason?: string }> {
+	const { userId } = await auth()
+	const t = await getTranslations('server_messages')
+
+	const errorMessage = t(
+		isArchived ? 'error_archiving_budget' : 'error_unarchiving_budget',
+	)
+
+	if (userId == null || typeof isArchived !== 'boolean') {
+		return { error: true, message: errorMessage }
+	}
+
+	const isSuccess = await setBudgetArchivedDB({ id, userId, isArchived })
+
+	return {
+		error: !isSuccess,
+		message: isSuccess
+			? t(
+					isArchived
+						? 'success_archiving_budget'
+						: 'success_unarchiving_budget',
+				)
+			: errorMessage,
+	}
+}
+
 export async function createExpense(
 	unsafeData: z.infer<typeof EntryItemSchema>,
 	parentId: string,
-): Promise<{ error: boolean; message: string } | undefined> {
+): Promise<{ error: boolean; message: string }> {
 	const { userId } = await auth()
-	const locale = await getLocale()
 	const t = await getTranslations('server_messages')
 
 	const { success, data } = EntryItemSchema.safeParse(unsafeData)
@@ -148,7 +178,7 @@ export async function createExpense(
 		}
 	}
 
-	redirect(`/${locale}/dashboard/budget/${parentId}/edit?tab=${TABS.ITEMS}`)
+	return { error: false, message: t('success_creating_expense') }
 }
 
 export async function deleteExpense({
@@ -176,6 +206,31 @@ export async function deleteExpense({
 	return {
 		error: !isSuccess,
 		message: isSuccess ? t('success_deleting_expense') : errorMessage,
+	}
+}
+
+export async function deleteExpenses({
+	ids,
+	parentId,
+}: {
+	ids: string[]
+	parentId: string
+}) {
+	const { userId } = await auth()
+	const t = await getTranslations('server_messages')
+
+	const errorMessage = t('error_deleting_expense')
+
+	if (userId == null || ids.length === 0) {
+		return { error: true, message: errorMessage }
+	}
+
+	const count = await deleteExpensesDB({ ids, parentId, userId })
+
+	return {
+		error: count === 0,
+		message:
+			count > 0 ? t('success_deleting_expenses', { count }) : errorMessage,
 	}
 }
 

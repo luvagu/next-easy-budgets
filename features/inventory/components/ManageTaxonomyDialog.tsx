@@ -33,11 +33,7 @@ import {
 	renameCategory,
 	deleteCategory,
 } from '../actions/categories'
-import {
-	getBrandsWithCount,
-	renameBrand,
-	deleteBrand,
-} from '../actions/items'
+import { getBrandsWithCount, renameBrand, deleteBrand } from '../actions/items'
 
 interface CategoryRow {
 	id: string
@@ -183,9 +179,7 @@ export function ManageTaxonomyDialog({
 			if (result.error) {
 				toast.error(result.message)
 			} else {
-				toast.success(
-					t('toast_brand_deleted', { count })
-				)
+				toast.success(t('toast_brand_deleted', { count }))
 				loadBrands()
 				onChanged?.()
 			}
@@ -197,10 +191,15 @@ export function ManageTaxonomyDialog({
 			<DialogContent className='flex flex-col sm:max-w-lg max-h-[90dvh] overflow-hidden gap-0 p-0'>
 				<DialogHeader className='shrink-0 px-6 pt-6 pb-4'>
 					<DialogTitle>{t('dialog_manage_taxonomy_title')}</DialogTitle>
-					<DialogDescription>{t('dialog_manage_taxonomy_desc')}</DialogDescription>
+					<DialogDescription>
+						{t('dialog_manage_taxonomy_desc')}
+					</DialogDescription>
 				</DialogHeader>
 
-				<Tabs defaultValue='categories' className='flex flex-col flex-1 min-h-0'>
+				<Tabs
+					defaultValue='categories'
+					className='flex flex-col flex-1 min-h-0'
+				>
 					<TabsList className='shrink-0 mx-6 mb-2 grid grid-cols-2'>
 						<TabsTrigger value='categories'>{t('tab_categories')}</TabsTrigger>
 						<TabsTrigger value='brands'>{t('tab_brands')}</TabsTrigger>
@@ -266,7 +265,8 @@ export function ManageTaxonomyDialog({
 													className='flex-1 h-7 text-sm'
 													autoFocus
 													onKeyDown={e => {
-														if (e.key === 'Enter') handleConfirmRenameCat(cat.id)
+														if (e.key === 'Enter')
+															handleConfirmRenameCat(cat.id)
 														if (e.key === 'Escape') setRenamingCatId(null)
 													}}
 													disabled={isSaving}
@@ -296,7 +296,9 @@ export function ManageTaxonomyDialog({
 													{cat.name}
 												</span>
 												<Badge variant='secondary' className='shrink-0 text-xs'>
-													{t('label_item_count_badge', { count: cat.itemCount })}
+													{t('label_item_count_badge', {
+														count: cat.itemCount,
+													})}
 												</Badge>
 												<Button
 													size='icon'
@@ -321,13 +323,17 @@ export function ManageTaxonomyDialog({
 														</AlertDialogTrigger>
 														<AlertDialogContent>
 															<AlertDialogHeader>
-																<AlertDialogTitle>{t('label_delete')}</AlertDialogTitle>
+																<AlertDialogTitle>
+																	{t('label_delete')}
+																</AlertDialogTitle>
 																<AlertDialogDescription>
 																	{t('label_confirm_cancel_sale')}
 																</AlertDialogDescription>
 															</AlertDialogHeader>
 															<AlertDialogFooter>
-																<AlertDialogCancel>{t('label_cancel')}</AlertDialogCancel>
+																<AlertDialogCancel>
+																	{t('label_cancel')}
+																</AlertDialogCancel>
 																<AlertDialogAction
 																	onClick={() => handleDeleteCategory(cat.id)}
 																>
@@ -385,7 +391,8 @@ export function ManageTaxonomyDialog({
 													className='flex-1 h-7 text-sm'
 													autoFocus
 													onKeyDown={e => {
-														if (e.key === 'Enter') handleConfirmRenameBrand(row.brand)
+														if (e.key === 'Enter')
+															handleConfirmRenameBrand(row.brand)
 														if (e.key === 'Escape') setRenamingBrand(null)
 													}}
 													disabled={isSaving}
@@ -415,7 +422,9 @@ export function ManageTaxonomyDialog({
 													{row.brand}
 												</span>
 												<Badge variant='secondary' className='shrink-0 text-xs'>
-													{t('label_item_count_badge', { count: row.itemCount })}
+													{t('label_item_count_badge', {
+														count: row.itemCount,
+													})}
 												</Badge>
 												<Button
 													size='icon'
@@ -439,7 +448,9 @@ export function ManageTaxonomyDialog({
 													</AlertDialogTrigger>
 													<AlertDialogContent>
 														<AlertDialogHeader>
-															<AlertDialogTitle>{t('label_delete')}</AlertDialogTitle>
+															<AlertDialogTitle>
+																{t('label_delete')}
+															</AlertDialogTitle>
 															<AlertDialogDescription>
 																{t('label_brand_delete_warning', {
 																	count: row.itemCount,
@@ -447,9 +458,13 @@ export function ManageTaxonomyDialog({
 															</AlertDialogDescription>
 														</AlertDialogHeader>
 														<AlertDialogFooter>
-															<AlertDialogCancel>{t('label_cancel')}</AlertDialogCancel>
+															<AlertDialogCancel>
+																{t('label_cancel')}
+															</AlertDialogCancel>
 															<AlertDialogAction
-																onClick={() => handleDeleteBrand(row.brand, row.itemCount)}
+																onClick={() =>
+																	handleDeleteBrand(row.brand, row.itemCount)
+																}
 															>
 																{t('label_delete')}
 															</AlertDialogAction>

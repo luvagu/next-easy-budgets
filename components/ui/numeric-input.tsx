@@ -19,6 +19,9 @@ interface NumericInputProps {
 	disabled?: boolean
 	className?: string
 	'aria-label'?: string
+	id?: string
+	'aria-describedby'?: string
+	'aria-invalid'?: boolean | 'true' | 'false'
 }
 
 /**

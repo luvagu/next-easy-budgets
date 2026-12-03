@@ -1,7 +1,8 @@
 'use client'
 
 import { useTranslations } from 'next-intl'
-import { Table } from '@tanstack/react-table'
+import type { ReactTable, RowData } from '@tanstack/react-table'
+import type { InventoryTableFeatures } from './tableFeatures'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import {
@@ -19,11 +20,16 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { SearchIcon, ShoppingCartIcon, SlidersHorizontalIcon, XIcon } from 'lucide-react'
+import {
+	SearchIcon,
+	ShoppingCartIcon,
+	SlidersHorizontalIcon,
+	XIcon,
+} from 'lucide-react'
 import type { InventoryCategory } from '../../types/inventory'
 
-interface DataTableToolbarProps<TData> {
-	table: Table<TData>
+interface DataTableToolbarProps<TData extends RowData> {
+	table: ReactTable<InventoryTableFeatures, TData>
 	categories: InventoryCategory[]
 	brands: string[]
 	selectedCategory: string
@@ -36,7 +42,7 @@ interface DataTableToolbarProps<TData> {
 	onOpenCart: () => void
 }
 
-export function DataTableToolbar<TData>({
+export function DataTableToolbar<TData extends RowData>({
 	table,
 	categories,
 	brands,

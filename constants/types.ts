@@ -59,21 +59,14 @@ export const TABS = {
 export type FormEntryType = typeof ENTRY_TYPES.BUDGET | typeof ENTRY_TYPES.LOAN
 
 export type FormEntryItemType =
-	| typeof ENTRY_TYPES.EXPENSE
-	| typeof ENTRY_TYPES.INSTALLMENT
+	typeof ENTRY_TYPES.EXPENSE | typeof ENTRY_TYPES.INSTALLMENT
 
 export type NoEntryTypes = {
 	type: typeof ENTRY_TYPES.BUDGET | typeof ENTRY_TYPES.LOAN
 }
 
 export type FormItemType =
-	| typeof ENTRY_TYPES.EXPENSE
-	| typeof ENTRY_TYPES.INSTALLMENT
-
-export type DashboardTabs =
-	| typeof TABS.BUDGETS
-	| typeof TABS.LOANS
-	| typeof TABS.INVENTORY
+	typeof ENTRY_TYPES.EXPENSE | typeof ENTRY_TYPES.INSTALLMENT
 
 export type EntryTabs = typeof TABS.DETAILS | typeof TABS.ITEMS
 
@@ -111,9 +104,10 @@ export type SharedEntryFields = {
 	installmensTotal?: number | null
 	availableQuota?: number | null
 	dueAmount?: number | null
-	dueDate?: Date | null
+	dueDate?: string | null
 	amount?: number | null
 	bgColor: CardBgColors
+	isArchived?: boolean
 	createdAt?: Date
 	updatedAt?: Date
 }
@@ -126,6 +120,7 @@ export type BudgetEntryFields = {
 	availableQuota?: number | null
 	amount?: number | null
 	bgColor: CardBgColors
+	isArchived?: boolean
 	createdAt?: Date
 	updatedAt?: Date
 }
@@ -137,8 +132,9 @@ export type LoanEntryFields = {
 	isAgainst?: boolean | null
 	installmensTotal?: number | null
 	dueAmount?: number | null
-	dueDate?: Date | null
+	dueDate?: string | null
 	bgColor: CardBgColors
+	isArchived?: boolean
 	createdAt?: Date
 	updatedAt?: Date
 }
@@ -152,13 +148,6 @@ export type TodoEntryFields = {
 	completed: boolean
 }
 
-export type DashboardPageProps = {
-	budgets: BudgetEntryFields[]
-	loans: LoanEntryFields[]
-	todosLis: TodoEntryFields[]
-	inventoryItemCount: number
-}
-
 export type GridEntriesArray = SharedEntryFields[]
 
 export type BudgetEntryDetails = {
@@ -166,6 +155,9 @@ export type BudgetEntryDetails = {
 	name: string
 	bgColor: CardBgColors
 	totalQuota: number
+	expensesTotal?: number | null
+	availableQuota?: number | null
+	isArchived?: boolean
 	budgetExpenses: {
 		id: string
 		name: string
@@ -189,8 +181,11 @@ export type LoanEntryDetails = {
 	name: string
 	bgColor: CardBgColors
 	totalDebt: number
+	installmensTotal?: number | null
+	dueAmount?: number | null
 	isAgainst: boolean
-	dueDate: Date | null
+	dueDate: string | null
+	isArchived?: boolean
 	loanInstallments: {
 		id: string
 		name: string
@@ -207,7 +202,7 @@ export type UpdateLoanEntry = {
 		bgColor: CardBgColors
 		totalDebt: number
 		isAgainst: boolean
-		dueDate: Date | null
+		dueDate: string | null
 	}
 }
 
@@ -228,7 +223,8 @@ export type MoveEntryItemsForm = {
 	setOpen: (isOpen: boolean) => void
 	parentId: string
 	entryItem: typeof ENTRY_TYPES.EXPENSE | typeof ENTRY_TYPES.INSTALLMENT
-	checkedItemId?: string
+	/** Items ticked when the dialog opens. */
+	checkedItemIds?: string[]
 	entries?: {
 		id: string
 		name: string
@@ -242,7 +238,6 @@ export type MoveEntryItemsForm = {
 export type LoanTypeTabs = typeof TABS.FOR | typeof TABS.AGAINST
 
 export type UserSettings = {
-	selectedDashboadTab: DashboardTabs
 	selectedLoanTypeTab: LoanTypeTabs
 }
 

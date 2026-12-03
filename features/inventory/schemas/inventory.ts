@@ -55,7 +55,8 @@ export const getInventoryItemSchema = ({
 			data => {
 				if (data.comboPriceUsd == null) return true
 				const regularPrice =
-					data.baseSalePriceUsd ?? data.baseCostUsd * (1 + data.profitMarginPct / 100)
+					data.baseSalePriceUsd ??
+					data.baseCostUsd * (1 + data.profitMarginPct / 100)
 				return data.comboPriceUsd < regularPrice
 			},
 			{

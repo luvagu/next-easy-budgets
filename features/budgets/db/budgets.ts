@@ -1,6 +1,6 @@
 import { db } from '@/drizzle/db'
 import { BudgetsTable, ExpensesTable } from '@/drizzle/schema'
-import { and, eq, sum } from 'drizzle-orm'
+import { and, eq, inArray, sum } from 'drizzle-orm'
 import { cacheTag } from 'next/cache'
 import {
 	getBudgetExpensesTag,
@@ -75,6 +75,33 @@ export async function deleteBudget({
 	return isDeleted
 }
 
+/**
+ * Archive or unarchive a budget. Any budget can be archived. `updatedAt` is kept
+ * as-is so archiving does not reorder the dashboard cards.
+ */
+export async function setBudgetArchived({
+	id,
+	userId,
+	isArchived,
+}: {
+	id: string
+	userId: string
+	isArchived: boolean
+}) {
+	const { rowCount } = await db
+		.update(BudgetsTable)
+		.set({ isArchived, updatedAt: BudgetsTable.updatedAt })
+		.where(and(eq(BudgetsTable.id, id), eq(BudgetsTable.clerkUserId, userId)))
+
+	const isSuccess = rowCount > 0
+
+	if (isSuccess) {
+		revalidateBudgetsCache({ id, userId })
+	}
+
+	return isSuccess
+}
+
 export async function getBudget({
 	id,
 	userId,
@@ -94,6 +121,7 @@ export async function getBudget({
 			totalQuota: true,
 			expensesTotal: true,
 			availableQuota: true,
+			isArchived: true,
 		},
 		where: ({ clerkUserId, id: budgetId }, { and, eq }) =>
 			and(eq(clerkUserId, userId), eq(budgetId, id)),
@@ -184,6 +212,37 @@ export async function deleteExpense({
 	}
 
 	return isDeleted
+}
+
+export async function deleteExpenses({
+	ids,
+	parentId,
+	userId,
+}: {
+	ids: string[]
+	parentId: string
+	userId: string
+}) {
+	if (ids.length === 0) return 0
+
+	const budget = await getBudget({ id: parentId, userId })
+
+	if (budget == null) return 0
+
+	const { rowCount } = await db
+		.delete(ExpensesTable)
+		.where(
+			and(inArray(ExpensesTable.id, ids), eq(ExpensesTable.parentId, parentId)),
+		)
+
+	if (rowCount > 0) {
+		ids.forEach(id => revalidateExpensesCache({ id, parentId }))
+
+		// one recalculation for the whole batch
+		await recalculateBudgetTotals({ parentId, userId })
+	}
+
+	return rowCount
 }
 
 export async function updateBudgetExpenses(

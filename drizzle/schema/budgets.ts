@@ -1,6 +1,6 @@
 import { CardBgColors } from '@/constants/types'
 import { relations } from 'drizzle-orm'
-import { index, pgTable, text, uuid, real } from 'drizzle-orm/pg-core'
+import { index, pgTable, text, uuid, real, boolean } from 'drizzle-orm/pg-core'
 import { createdAt, id, updatedAt } from '../schemaHelpers'
 
 export const BudgetsTable = pgTable(
@@ -11,6 +11,7 @@ export const BudgetsTable = pgTable(
 		name: text('name').notNull(),
 		totalQuota: real('total_quota').notNull(),
 		bgColor: text('bg_color').$type<CardBgColors>().notNull(),
+		isArchived: boolean('is_archived').notNull().default(false),
 		expensesTotal: real('expenses_total').default(0),
 		availableQuota: real('available_quota').default(0),
 		createdAt,

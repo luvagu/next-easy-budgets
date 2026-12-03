@@ -4,8 +4,9 @@ import createNextIntlPlugin from 'next-intl/plugin'
 const nextConfig: NextConfig = {
 	/* config options here */
 	typedRoutes: true,
+	cacheComponents: true,
+	partialPrefetching: true,
 	experimental: {
-		useCache: true,
 		staleTimes: {
 			dynamic: 0,
 		},

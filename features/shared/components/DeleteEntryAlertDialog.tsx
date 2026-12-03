@@ -13,20 +13,20 @@ import { DeleteEntry, ENTRY_TYPES } from '@/constants/types'
 import { useTransition } from 'react'
 import { toast } from 'sonner'
 import { useTranslations } from 'next-intl'
-import {
-	deleteBudget,
-	deleteExpense,
-} from '@/features/budgets/actions/budgets'
+import { deleteBudget, deleteExpense } from '@/features/budgets/actions/budgets'
 import { deleteLoan, deleteInstallment } from '@/features/loans/actions/loans'
 
 export function DeleteEntryAlertDialog({
 	type,
 	id,
 	parentId,
+	onDeleted,
 }: {
 	type: DeleteEntry
 	id: string
 	parentId?: string
+	/** Called after a successful delete (e.g. to leave the page of the deleted entry). */
+	onDeleted?: () => void
 }) {
 	const t = useTranslations('alert_dialogs')
 	const [isDeletePending, startDeleteTransition] = useTransition()
@@ -39,11 +39,11 @@ export function DeleteEntryAlertDialog({
 	const descriptionText = isExpenseOrInstallment
 		? t('alert_delete_description_item', {
 				type: t(`label_${type}`, { count: 1 }),
-		  })
+			})
 		: t('alert_delete_description_entry', {
 				type: t(`label_${type}`),
 				items: t(`label_${entryItemsLabel}`, { count: 2 }),
-		  })
+			})
 
 	const onDelete = () => {
 		startDeleteTransition(async () => {
@@ -70,6 +70,7 @@ export function DeleteEntryAlertDialog({
 
 			if (response && !response.error) {
 				toast.success(response.message)
+				onDeleted?.()
 			}
 
 			if (response && response.error) {

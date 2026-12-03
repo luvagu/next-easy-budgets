@@ -1,30 +1,33 @@
-import { getBudgets } from '@/features/budgets/db/budgets'
-import { getLoans } from '@/features/loans/db/loans'
-import { auth } from '@clerk/nextjs/server'
-import { getTodos } from '@/features/todos/db/todos'
-import { DashboardPageClient } from './_components/DashboardPageClient'
-import { getItemsCount } from '@/features/inventory/db/items'
+import { cookies } from 'next/headers'
+import { redirect } from '@/i18n/navigation'
+import { getLocale } from 'next-intl/server'
+import { TABS } from '@/constants/types'
+import {
+	LAST_SECTION_COOKIE,
+	parseDashboardSection,
+} from '@/lib/dashboardSection'
 
-export default async function DashboardPage() {
-	const { userId, redirectToSignIn } = await auth()
+// Only redirects, so there is no UI to navigate to instantly
+export const instant = false
 
-	if (userId == null) {
-		return redirectToSignIn()
-	}
+/**
+ * /dashboard has no content of its own: each section has its own URL. The old
+ * `?tab=` links (bookmarks, emails) land on the matching section; otherwise the
+ * user returns to the section they visited last (Budgets on a first visit).
+ */
+export default async function DashboardIndexPage({
+	searchParams,
+}: {
+	searchParams: Promise<{ tab?: string }>
+}) {
+	const { tab } = await searchParams
+	const locale = await getLocale()
+	const remembered = (await cookies()).get(LAST_SECTION_COOKIE)?.value
 
-	const [budgets, loans, todosLis, inventoryItemCount] = await Promise.all([
-		getBudgets(userId),
-		getLoans(userId),
-		getTodos(userId),
-		getItemsCount(userId),
-	])
+	const section =
+		parseDashboardSection(tab) ??
+		parseDashboardSection(remembered) ??
+		TABS.BUDGETS
 
-	return (
-		<DashboardPageClient
-			budgets={budgets}
-			loans={loans}
-			todosLis={todosLis}
-			inventoryItemCount={inventoryItemCount}
-		/>
-	)
+	return redirect({ href: `/dashboard/${section}`, locale })
 }

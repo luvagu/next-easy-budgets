@@ -22,18 +22,21 @@ export async function POST(req: NextRequest) {
 		})
 	}
 
-	const payload = await req.json()
-	const body = JSON.stringify(payload)
+	// Verify against the raw request body: re-serializing parsed JSON can differ
+	// from the bytes that were signed.
+	const body = await req.text()
 
 	const wh = new Webhook(env.CLERK_WEBHOOK_SECRET)
 	let event: WebhookEvent
 
 	try {
-		event = wh.verify(body, {
+		// svix v2: verify() throws on failure and returns nothing, so parse after it
+		wh.verify(body, {
 			'svix-id': svixId,
 			'svix-timestamp': svixTimestamp,
 			'svix-signature': svixSignature,
-		}) as WebhookEvent
+		})
+		event = JSON.parse(body) as WebhookEvent
 	} catch {
 		return new Response('Error occurred', {
 			status: 400,

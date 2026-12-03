@@ -9,6 +9,7 @@ import {
 	FormEntryType,
 	LoanEntryFields,
 } from '@/constants/types'
+import { daysUntilDateString } from '@/lib/dates'
 import { defaultLocale } from '@/i18n/routing'
 import { routing } from '@/i18n/routing'
 
@@ -27,10 +28,6 @@ export function getCardBgColorsArray() {
 	][]
 }
 
-export function getCardClassNameBgColors(bgColor: CardBgColors) {
-	return CARD_BG_COLORS[bgColor][0]
-}
-
 export function curencyFormatter(value: number, locale: string) {
 	return new Intl.NumberFormat(locale || defaultLocale, {
 		currency: 'USD',
@@ -40,63 +37,11 @@ export function curencyFormatter(value: number, locale: string) {
 	}).format(value)
 }
 
-export function calculateProgressValue(current: number, max: number) {
-	const percent = Number((current / max) * 100)
-
-	return percent > 100 ? 100 : percent
-}
-
-export function getProgresBgColor(progressValue: number, isLoan: boolean) {
-	const bgColors = {
-		red: 'bg-red-400',
-		purple: 'bg-purple-400',
-		yellow: 'bg-yellow-400',
-		blue: 'bg-blue-400',
-		green: 'bg-green-400',
-	}
-
-	if (progressValue < 25) return isLoan ? bgColors.red : bgColors.green
-	if (progressValue < 50) return isLoan ? bgColors.purple : bgColors.blue
-	if (progressValue < 75) return isLoan ? bgColors.yellow : bgColors.yellow
-	if (progressValue < 99) return isLoan ? bgColors.blue : bgColors.purple
-
-	return isLoan ? bgColors.green : bgColors.red
-}
-
+/**
+ * Tidies whitespace only: the user's capitalisation is kept ("E2E", "iPhone").
+ */
 export function normalizeEntryName(word: string) {
-	// handle empty input
-	if (!word) return ''
-
-	// 1) collapse multiple spaces to one and trim ends
-	const collapsed = word.replace(/\s+/g, ' ').trim()
-
-	// 2) remove spaces around separators globally so "jun - jul" => "jun-jul"
-	const normalized = collapsed.replace(/\s*([\-\/_])\s*/g, '$1')
-
-	// 3) capitalize first character
-	const capitalized =
-		normalized.charAt(0).toUpperCase() + normalized.slice(1).toLowerCase()
-
-	// 3) split by single space into tokens
-	const tokens = capitalized.split(' ').map(tok => {
-		// if token contains any separator, normalize casing and capitalize parts
-		if (/[\/\-_]/.test(tok)) {
-			let s = tok.toLowerCase()
-			// capitalize first character
-			if (s.length > 0) s = s.charAt(0).toUpperCase() + s.slice(1)
-			// capitalize after separators
-			s = s.replace(
-				/([\-\/_])([a-z])/g,
-				(_m, sep, ch) => sep + ch.toUpperCase(),
-			)
-			return s
-		}
-
-		// non-separator tokens: leave original token (trimmed-capitalized) as-is
-		return tok
-	})
-
-	return tokens.join(' ')
+	return word ? word.replace(/\s+/g, ' ').trim() : ''
 }
 
 export function capitalizeCustomerName(name: string) {
@@ -170,17 +115,12 @@ export function isPostgresError(error: unknown): error is PostgresError {
 	)
 }
 
-export function getDueDateStatus(dueDate: Date | null | undefined) {
+export function getDueDateStatus(dueDate: string | null | undefined) {
 	if (!dueDate) return { isOverdue: false, isDueToday: false }
 
-	const today = new Date()
-	today.setHours(0, 0, 0, 0)
-	const dueDateNorm = new Date(new Date(dueDate).setHours(0, 0, 0, 0))
+	const days = daysUntilDateString(dueDate)
 
-	return {
-		isOverdue: dueDateNorm < today,
-		isDueToday: dueDateNorm.getTime() === today.getTime(),
-	}
+	return { isOverdue: days < 0, isDueToday: days === 0 }
 }
 
 export function isLoanPaid(loan: {

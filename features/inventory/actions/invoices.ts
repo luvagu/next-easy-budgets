@@ -14,7 +14,7 @@ import {
 const SaleSchema = getSaleInvoiceSchema()
 
 export async function registerSale(
-	unsafeData: z.infer<typeof SaleSchema>
+	unsafeData: z.infer<typeof SaleSchema>,
 ): Promise<{ error: boolean; message: string; reason?: string }> {
 	const { userId } = await auth()
 	const t = await getTranslations('server_messages')
@@ -51,7 +51,7 @@ export async function registerSale(
 }
 
 export async function cancelSale(
-	invoiceId: string
+	invoiceId: string,
 ): Promise<{ error: boolean; message: string }> {
 	const { userId } = await auth()
 	const t = await getTranslations('server_messages')
@@ -73,7 +73,7 @@ export async function cancelSale(
 
 export async function processReturn(
 	invoiceId: string,
-	items: { lineItemId: string; qtyToReturn: number }[]
+	items: { lineItemId: string; qtyToReturn: number }[],
 ): Promise<{ error: boolean; message: string; newStatus?: string }> {
 	const { userId } = await auth()
 	const t = await getTranslations('server_messages')
@@ -93,9 +93,14 @@ export async function processReturn(
 	}
 }
 
-export async function getSalesHistory(
-	{ limit = 50, offset = 0 }: { limit?: number; offset?: number } = {}
-): Promise<{ error: boolean; data?: Awaited<ReturnType<typeof getInvoicesByUser>>; message?: string }> {
+export async function getSalesHistory({
+	limit = 50,
+	offset = 0,
+}: { limit?: number; offset?: number } = {}): Promise<{
+	error: boolean
+	data?: Awaited<ReturnType<typeof getInvoicesByUser>>
+	message?: string
+}> {
 	const { userId } = await auth()
 	const t = await getTranslations('server_messages')
 

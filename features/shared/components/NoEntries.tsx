@@ -34,9 +34,7 @@ export function NoEntries({ type }: NoEntryTypes) {
 			<EmptyContent>
 				<Button size='lg' className='group' asChild>
 					<Link href={`/dashboard/${type}/new`}>
-						{dashboardT('label_add_entry_or_item', {
-							entryOrItem: commonT(`label_${type}`, { count: 1 }),
-						})}
+						{dashboardT(`label_add_${type}`)}
 						<PlusIcon className='size-4 group-hover:translate-x-1 transition-transform' />
 					</Link>
 				</Button>

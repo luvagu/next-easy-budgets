@@ -1,22 +1,20 @@
+import { auth } from '@clerk/nextjs/server'
+import { notFound } from 'next/navigation'
 import { getTranslations } from 'next-intl/server'
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from '@/components/ui/card'
+import { ChevronLeftIcon } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import {
 	ENTRY_TYPES,
 	FormEntryItemType,
 	FormEntryType,
 	TABS,
 } from '@/constants/types'
-import { PageWithBackButton } from '@/features/shared/components/PageWithBackButton'
-import { EntryItemForm } from '@/features/shared/components/forms/EntryItemForm'
 import { getBudget } from '@/features/budgets/db/budgets'
 import { getLoan } from '@/features/loans/db/loans'
-import { auth } from '@clerk/nextjs/server'
+import { EntrySummary } from '@/features/shared/components/EntrySummary'
+import { EntryItemForm } from '@/features/shared/components/forms/EntryItemForm'
+import { Link } from '@/i18n/navigation'
+import { FreshOnNavigation } from '@/app/[locale]/dashboard/_components/FreshOnNavigation'
 
 export default async function NewEntryItemPage({
 	params,
@@ -34,32 +32,54 @@ export default async function NewEntryItemPage({
 	const isBudget = entry === ENTRY_TYPES.BUDGET
 	const isLoan = entry === ENTRY_TYPES.LOAN
 
+	// installments belong to loans, expenses to budgets
+	const expectedItem = isBudget ? ENTRY_TYPES.EXPENSE : ENTRY_TYPES.INSTALLMENT
+	if ((!isBudget && !isLoan) || item !== expectedItem) notFound()
+
 	const budget = isBudget ? await getBudget({ id, userId }) : undefined
 	const loan = isLoan ? await getLoan({ id, userId }) : undefined
 	const entryData = budget || loan
 
-	const t = await getTranslations('forms')
+	if (!entryData) notFound()
 
-	const parentPageName = entryData?.name || t(`form_${entry}_details_title`)
-	const childPageName = t(`form_create_${item}_title`)
-	const formTitle = t(`form_${item}_details_title`)
-	const formDescription = t(`form_${item}_description`)
+	const t = await getTranslations('forms')
+	const dashboard = await getTranslations('dashboard')
+
+	const remaining = isBudget
+		? (budget?.availableQuota ?? undefined)
+		: (loan?.dueAmount ?? undefined)
 
 	return (
-		<PageWithBackButton
-			backButtonHref={`/dashboard/${entry}/${id}/edit?tab=${TABS.ITEMS}`}
-			parentPageName={parentPageName}
-			childPageName={childPageName}
-		>
-			<Card>
-				<CardHeader>
-					<CardTitle className='text-xl'>{formTitle}</CardTitle>
-					<CardDescription>{formDescription}</CardDescription>
-				</CardHeader>
-				<CardContent>
-					<EntryItemForm parentId={id} entryItem={item} />
-				</CardContent>
-			</Card>
-		</PageWithBackButton>
+		<FreshOnNavigation>
+			<div className='space-y-6'>
+				<header className='flex items-start gap-3'>
+					<Button
+						asChild
+						size='icon'
+						variant='outline'
+						className='mt-0.5 size-9 shrink-0 rounded-full'
+					>
+						<Link
+							href={`/dashboard/${entry}/${id}/edit?tab=${TABS.ITEMS}`}
+							aria-label={dashboard('label_back_to_entry', {
+								name: entryData.name,
+							})}
+						>
+							<ChevronLeftIcon aria-hidden />
+						</Link>
+					</Button>
+					<div className='min-w-0 space-y-1'>
+						<h1 className='text-2xl leading-tight font-semibold tracking-tight sm:text-3xl'>
+							{t(`form_create_${item}_title`)}
+						</h1>
+						<p className='max-w-prose text-sm text-muted-foreground'>
+							{t(`form_${item}_description`)}
+						</p>
+					</div>
+				</header>
+				<EntrySummary type={entry} entryData={entryData} />
+				<EntryItemForm parentId={id} entryItem={item} remaining={remaining} />
+			</div>
+		</FreshOnNavigation>
 	)
 }

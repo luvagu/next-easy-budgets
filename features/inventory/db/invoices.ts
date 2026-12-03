@@ -18,6 +18,7 @@ import { revalidateLoansCache } from '@/features/loans/db/cache'
 import { createLoan, deleteLoan, updateLoan } from '@/features/loans/db/loans'
 import { INVOICE_NUM_PREFIX } from '../constants/constants'
 import { capitalizeCustomerName } from '@/lib/utils'
+import { toDateString } from '@/lib/dates'
 
 type SaleLineItemInput = {
 	itemId: string
@@ -135,7 +136,7 @@ export async function registerSale({
 			totalDebt: totalAmountUsd,
 			bgColor: 'emerald',
 			isAgainst: false,
-			dueDate: paymentDueDate,
+			dueDate: toDateString(paymentDueDate),
 		})
 
 		loanId = newLoan.id

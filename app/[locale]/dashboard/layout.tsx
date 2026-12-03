@@ -1,5 +1,7 @@
+import { Suspense } from 'react'
 import { getTranslations } from 'next-intl/server'
-import { NavBar } from './_components/NavBar'
+import { DashboardShell } from './_components/DashboardShell'
+import { DashboardShellSkeleton } from './_components/DashboardShellSkeleton'
 
 // dynamic metadata
 export async function generateMetadata() {
@@ -13,10 +15,10 @@ export async function generateMetadata() {
 export default function DashboardLayout({
 	children,
 }: LayoutProps<'/[locale]/dashboard'>) {
+	// The chrome reads the sidebar cookie (request data): stream it in
 	return (
-		<div className='bg-accent min-h-screen'>
-			<NavBar />
-			<div className='container mx-auto py-6 px-4 sm:px-0'>{children}</div>
-		</div>
+		<Suspense fallback={<DashboardShellSkeleton />}>
+			<DashboardShell>{children}</DashboardShell>
+		</Suspense>
 	)
 }

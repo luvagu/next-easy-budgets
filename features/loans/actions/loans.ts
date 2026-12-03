@@ -1,6 +1,7 @@
 'use server'
 
 import {
+	getCreateLoanEntrySchema,
 	getLoanEntrySchema,
 	getEntryItemSchema,
 	getEntryItemsSchema,
@@ -11,27 +12,32 @@ import { z } from 'zod'
 import {
 	createLoan as createLoanDB,
 	deleteLoan as deleteLoanDb,
+	setLoanArchived as setLoanArchivedDB,
 	updateLoan as updateLoanDB,
 	createInstallment as createInstallmentDB,
 	deleteInstallment as deleteInstallmentDB,
+	deleteInstallments as deleteInstallmentsDB,
 	updateLoanInstallments as updateLoanInstallmentsDB,
 	moveLoanInstallments as moveLoanInstallmentsDB,
 } from '@/features/loans/db/loans'
-import { redirect } from 'next/navigation'
-import { getLocale, getTranslations } from 'next-intl/server'
-import { TABS } from '@/constants/types'
+import { getTranslations } from 'next-intl/server'
 
 const LoanEntrySchema = getLoanEntrySchema()
+const CreateLoanEntrySchema = getCreateLoanEntrySchema()
 const EntryItemSchema = getEntryItemSchema()
 const UpdateEntryItemsSchema = getEntryItemsSchema()
 const MoveItemsSchema = getMoveItemsSchema({})
 
-export async function createLoan(unsafeData: z.infer<typeof LoanEntrySchema>) {
+export async function createLoan(
+	unsafeData: z.infer<typeof LoanEntrySchema>,
+): Promise<
+	| { error: true; message: string; reason?: string }
+	| { error: false; message: string; id: string }
+> {
 	const { userId } = await auth()
-	const locale = await getLocale()
 	const t = await getTranslations('server_messages')
 
-	const { success, data } = LoanEntrySchema.safeParse(unsafeData)
+	const { success, data } = CreateLoanEntrySchema.safeParse(unsafeData)
 	const errorMessage = t('error_creating_loan')
 
 	if (!success || userId == null) {
@@ -52,14 +58,17 @@ export async function createLoan(unsafeData: z.infer<typeof LoanEntrySchema>) {
 		return {
 			error: true,
 			message: errorMessage,
-			reason: t('error_loan_not_unique', { name: data.name }),
 		}
 	}
 
-	if (newLoan != null) {
-		redirect(`/${locale}/dashboard/loan/${newLoan.id}/edit?tab=${TABS.DETAILS}`)
-	} else {
-		redirect(`/${locale}/dashboard?tab=${TABS.LOANS}`)
+	if (newLoan == null) {
+		return { error: true, message: errorMessage }
+	}
+
+	return {
+		error: false,
+		message: t('success_creating_loan'),
+		id: newLoan.id,
 	}
 }
 
@@ -94,7 +103,6 @@ export async function updateLoan(
 		return {
 			error: true,
 			message: errorMessage,
-			reason: t('error_loan_not_unique', { name: data.name }),
 		}
 	}
 }
@@ -117,12 +125,47 @@ export async function deleteLoan(id: string) {
 	}
 }
 
+export async function archiveLoan(
+	id: string,
+	isArchived: boolean,
+): Promise<{ error: boolean; message: string; reason?: string }> {
+	const { userId } = await auth()
+	const t = await getTranslations('server_messages')
+
+	const errorMessage = t(
+		isArchived ? 'error_archiving_loan' : 'error_unarchiving_loan',
+	)
+
+	if (userId == null || typeof isArchived !== 'boolean') {
+		return { error: true, message: errorMessage }
+	}
+
+	const result = await setLoanArchivedDB({ id, userId, isArchived })
+
+	if (!result.ok) {
+		return {
+			error: true,
+			message: errorMessage,
+			reason:
+				result.reason === 'not_paid'
+					? t('error_archiving_unpaid_loan')
+					: undefined,
+		}
+	}
+
+	return {
+		error: false,
+		message: t(
+			isArchived ? 'success_archiving_loan' : 'success_unarchiving_loan',
+		),
+	}
+}
+
 export async function createInstallment(
 	unsafeData: z.infer<typeof EntryItemSchema>,
 	parentId: string,
-): Promise<{ error: boolean; message: string } | undefined> {
+): Promise<{ error: boolean; message: string }> {
 	const { userId } = await auth()
-	const locale = await getLocale()
 	const t = await getTranslations('server_messages')
 
 	const { success, data } = EntryItemSchema.safeParse(unsafeData)
@@ -144,7 +187,7 @@ export async function createInstallment(
 		}
 	}
 
-	redirect(`/${locale}/dashboard/loan/${parentId}/edit?tab=${TABS.ITEMS}`)
+	return { error: false, message: t('success_creating_installment') }
 }
 
 export async function deleteInstallment({
@@ -172,6 +215,31 @@ export async function deleteInstallment({
 	return {
 		error: !isSuccess,
 		message: isSuccess ? t('success_deleting_installment') : errorMessage,
+	}
+}
+
+export async function deleteInstallments({
+	ids,
+	parentId,
+}: {
+	ids: string[]
+	parentId: string
+}) {
+	const { userId } = await auth()
+	const t = await getTranslations('server_messages')
+
+	const errorMessage = t('error_deleting_installment')
+
+	if (userId == null || ids.length === 0) {
+		return { error: true, message: errorMessage }
+	}
+
+	const count = await deleteInstallmentsDB({ ids, parentId, userId })
+
+	return {
+		error: count === 0,
+		message:
+			count > 0 ? t('success_deleting_installments', { count }) : errorMessage,
 	}
 }
 
