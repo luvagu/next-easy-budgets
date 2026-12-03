@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, ReactNode, useEffect, useState } from 'react'
+import { Fragment, ReactNode, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
@@ -40,11 +40,14 @@ export function TabsWithHeader({
 	const dashboardT = useTranslations('dashboard')
 
 	const [selectedTab, setSelectedTab] = useState(defaultTab)
+	const [prevDefaultTab, setPrevDefaultTab] = useState(defaultTab)
 
-	// Sync when defaultTab changes after hydration (e.g. from localStorage)
-	useEffect(() => {
+	// Sync when defaultTab changes after hydration (e.g. from localStorage).
+	// Adjusting state during render avoids an extra effect-driven render.
+	if (defaultTab !== prevDefaultTab) {
+		setPrevDefaultTab(defaultTab)
 		setSelectedTab(defaultTab)
-	}, [defaultTab])
+	}
 
 	const entry =
 		selectedTab === ENTRY_TYPES.BUDGETS
