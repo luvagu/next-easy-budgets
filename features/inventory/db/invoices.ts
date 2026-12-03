@@ -21,6 +21,7 @@ import { capitalizeCustomerName } from '@/lib/utils'
 import { toDateString } from '@/lib/dates'
 import { randomUUID } from 'node:crypto'
 import { roundCents } from '../lib/money'
+import { recordMovements } from './movements'
 import { getPgErrorCode, PG_DIVISION_BY_ZERO } from '../lib/pgError'
 
 type SaleLineItemInput = {
@@ -75,6 +76,9 @@ export async function registerSale({
 	for (const lineItem of lines) {
 		const dbItem = dbItems.find(i => i.id === lineItem.itemId)
 		if (!dbItem) throw new Error(`Item ${lineItem.itemId} not found`)
+		if (dbItem.isArchived) {
+			throw new Error(`${dbItem.name} is archived and cannot be sold`)
+		}
 		if (dbItem.stockQty < lineItem.qty)
 			throw new Error(`Insufficient stock for ${dbItem.name}`)
 	}
@@ -169,6 +173,16 @@ export async function registerSale({
 			reserveStock,
 			insertInvoice,
 			insertLines,
+			// Last: it reads the stock left after the reserve, and needs the invoice
+			recordMovements(
+				userId,
+				lines.map(l => ({
+					itemId: l.itemId,
+					delta: -l.qty,
+					reason: 'sale' as const,
+					invoiceId,
+				})),
+			),
 		])
 		invoiceNumber = invoice.invoiceNumber
 	} catch (error) {
@@ -256,17 +270,34 @@ export async function cancelSale({
 	if (!invoice) throw new Error('Invoice not found')
 	if (invoice.status === 'cancelled') throw new Error('Already cancelled')
 
-	// 2. Restore stock for each line item that still has a linked item
-	const itemsToRestore = invoice.lineItems.filter(li => li.itemId != null)
+	// 2. Restore stock for each line item that still has a linked item. Units
+	//    already returned by a partial refund are back in stock: not twice.
+	const itemsToRestore = invoice.lineItems.filter(
+		li => li.itemId != null && li.qty - li.refundedQty > 0,
+	)
 
 	const stockRestores = itemsToRestore.map(li =>
 		db
 			.update(InventoryItemsTable)
 			.set({
-				stockQty: sql`${InventoryItemsTable.stockQty} + ${li.qty}`,
+				stockQty: sql`${InventoryItemsTable.stockQty} + ${li.qty - li.refundedQty}`,
 			})
 			.where(eq(InventoryItemsTable.id, li.itemId!)),
 	)
+	const restoreMovements =
+		itemsToRestore.length > 0
+			? [
+					recordMovements(
+						userId,
+						itemsToRestore.map(li => ({
+							itemId: li.itemId!,
+							delta: li.qty - li.refundedQty,
+							reason: 'cancellation' as const,
+							invoiceId,
+						})),
+					),
+				]
+			: []
 
 	// 3. Mark invoice as cancelled
 	const markCancelled = db
@@ -275,7 +306,7 @@ export async function cancelSale({
 		.where(eq(SalesInvoicesTable.id, invoiceId))
 
 	if (stockRestores.length > 0) {
-		await db.batch([markCancelled, ...stockRestores] as [
+		await db.batch([markCancelled, ...stockRestores, ...restoreMovements] as [
 			typeof markCancelled,
 			...typeof stockRestores,
 		])
@@ -398,10 +429,29 @@ export async function processReturn({
 		]
 	})
 
-	await db.batch([updateInvoice, ...lineItemUpdates, ...stockRestores] as [
-		typeof updateInvoice,
-		...typeof lineItemUpdates,
-	])
+	const refundMovements = items.flatMap(ret => {
+		const li = invoice.lineItems.find(l => l.id === ret.lineItemId)!
+		return li.itemId
+			? [
+					{
+						itemId: li.itemId,
+						delta: ret.qtyToReturn,
+						reason: 'refund' as const,
+						invoiceId,
+					},
+				]
+			: []
+	})
+
+	await db.batch([
+		updateInvoice,
+		...lineItemUpdates,
+		...stockRestores,
+		// After the stock was put back
+		...(refundMovements.length > 0
+			? [recordMovements(userId, refundMovements)]
+			: []),
+	] as [typeof updateInvoice, ...typeof lineItemUpdates])
 
 	// 5. Handle linked loan
 	if (invoice.loanId) {

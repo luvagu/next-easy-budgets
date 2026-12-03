@@ -12,7 +12,10 @@ import {
 	DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import {
+	ArchiveIcon,
+	ArchiveRestoreIcon,
 	ArrowUpDownIcon,
+	HistoryIcon,
 	MoreHorizontalIcon,
 	PencilIcon,
 	PackagePlusIcon,
@@ -20,6 +23,7 @@ import {
 	TrashIcon,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { lowStockLevel } from '../../lib/stock'
 import type { InventoryItemWithCategory } from '../../types/inventory'
 import type { InventoryTableFeatures } from './tableFeatures'
 
@@ -27,6 +31,8 @@ type ColumnsConfig = {
 	onEdit: (item: InventoryItemWithCategory) => void
 	onAddStock: (item: InventoryItemWithCategory) => void
 	onDelete: (item: InventoryItemWithCategory) => void
+	onArchive: (item: InventoryItemWithCategory) => void
+	onHistory: (item: InventoryItemWithCategory) => void
 	onAddToCart: (item: InventoryItemWithCategory) => void
 	cartIds: Set<string>
 	isSelected: (id: string) => boolean
@@ -46,6 +52,8 @@ export function getColumns(
 		onEdit,
 		onAddStock,
 		onDelete,
+		onArchive,
+		onHistory,
 		onAddToCart,
 		cartIds,
 		isSelected,
@@ -95,7 +103,7 @@ export function getColumns(
 			cell: ({ row }) => {
 				const item = row.original
 				const isInCart = cartIds.has(item.id)
-				const outOfStock = item.stockQty <= 0
+				const outOfStock = item.stockQty <= 0 || item.isArchived
 				return (
 					<Button
 						variant='ghost'
@@ -105,7 +113,11 @@ export function getColumns(
 						aria-pressed={outOfStock ? undefined : isInCart}
 						// A toggle keeps one name; `aria-pressed` carries the state
 						aria-label={
-							outOfStock ? t('label_out_of_stock') : t('label_add_to_cart')
+							item.isArchived
+								? t('label_archived_badge')
+								: outOfStock
+									? t('label_out_of_stock')
+									: t('label_add_to_cart')
 						}
 						className={cn(
 							isInCart && !outOfStock && 'text-green-700 dark:text-[#6dd48d]',
@@ -144,11 +156,22 @@ export function getColumns(
 						<div className='font-medium leading-tight'>{item.name}</div>
 						<div className='text-xs text-muted-foreground leading-tight'>
 							{item.category.name}
+							{item.sku && (
+								<span className='font-mono'>
+									{' · '}
+									{item.sku}
+								</span>
+							)}
 						</div>
 						{item.brand && (
 							<div className='text-xs italic text-muted-foreground leading-tight'>
-								{item.brand}
+								{item.brand}{' '}
 							</div>
+						)}
+						{item.isArchived && (
+							<Badge variant='secondary' className='mt-1'>
+								{t('label_archived_badge')}
+							</Badge>
 						)}
 					</div>
 				)
@@ -192,11 +215,12 @@ export function getColumns(
 			),
 			cell: ({ row }) => {
 				const qty: number = row.getValue('stockQty')
+				const isLow = qty > 0 && qty <= lowStockLevel(row.original)
 				return (
 					<Badge
 						variant={qty === 0 ? 'destructive' : 'outline'}
 						className={
-							qty > 0 && qty <= 5
+							isLow
 								? 'border-amber-500 bg-amber-50 text-amber-800 dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-300'
 								: ''
 						}
@@ -271,7 +295,19 @@ export function getColumns(
 							</DropdownMenuItem>
 							<DropdownMenuItem onClick={() => onAddStock(item)}>
 								<PackagePlusIcon className='size-3.5' />
-								{t('label_add_stock')}
+								{t('label_add_stock')}{' '}
+							</DropdownMenuItem>
+							<DropdownMenuItem onClick={() => onHistory(item)}>
+								<HistoryIcon className='size-3.5' />
+								{t('label_stock_history')}
+							</DropdownMenuItem>
+							<DropdownMenuItem onClick={() => onArchive(item)}>
+								{item.isArchived ? (
+									<ArchiveRestoreIcon className='size-3.5' />
+								) : (
+									<ArchiveIcon className='size-3.5' />
+								)}
+								{item.isArchived ? t('label_restore') : t('label_archive')}
 							</DropdownMenuItem>
 							<DropdownMenuSeparator />
 							<DropdownMenuItem

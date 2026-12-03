@@ -53,12 +53,17 @@ import {
 	fetchItemsByIds,
 	fetchSelectedItems,
 } from '../actions/data'
-import { deleteItems, moveItemsToCategory } from '../actions/items'
+import {
+	archiveItems,
+	deleteItems,
+	moveItemsToCategory,
+} from '../actions/items'
 import { downloadCsv, itemsToCsv } from '../lib/exportCsv'
 import { foldText } from '../lib/text'
 import { useItemSelection } from '../lib/useItemSelection'
 import { useUsd } from '../lib/useUsd'
 import { MAX_SALE_ITEMS, type StockCounts } from '../lib/stock'
+import { StockHistoryDialog } from './StockHistoryDialog'
 import { MAX_BULK_ITEMS } from '../schemas/inventory'
 import type { ItemFilters, ItemSelection } from '../db/items'
 import type {
@@ -67,9 +72,9 @@ import type {
 	InventoryItemWithCategory,
 } from '../types/inventory'
 
-type Tab = 'all' | 'low' | 'out' | 'sale'
+type Tab = 'all' | 'low' | 'out' | 'sale' | 'archived'
 
-const TABS: Tab[] = ['all', 'low', 'out', 'sale']
+const TABS: Tab[] = ['all', 'low', 'out', 'sale', 'archived']
 
 const SORT_VALUES: Record<string, SortingState> = {
 	newest: [],
@@ -142,6 +147,7 @@ export function InventoryTable({
 		all: 0,
 		low: 0,
 		out: 0,
+		archived: 0,
 	})
 	const [isLoading, startTransition] = useTransition()
 	const [loadError, setLoadError] = useState(false)
@@ -161,6 +167,8 @@ export function InventoryTable({
 	const [historyOpen, setHistoryOpen] = useState(false)
 	const [taxonomyOpen, setTaxonomyOpen] = useState(false)
 	const [commandOpen, setCommandOpen] = useState(false)
+	const [historyItem, setHistoryItem] =
+		useState<InventoryItemWithCategory | null>(null)
 
 	// Server-side filter state (also kept in the URL)
 	const [tab, setTab] = useState<Tab>('all')
@@ -278,6 +286,7 @@ export function InventoryTable({
 				brand: selectedBrand !== 'all' ? selectedBrand : undefined,
 				search: debouncedSearch || undefined,
 				stock: tab === 'low' || tab === 'out' ? tab : undefined,
+				archived: tab === 'archived',
 				limit: pagination.pageSize,
 				offset: pagination.pageIndex * pagination.pageSize,
 				sortBy: sorting[0]?.id,
@@ -354,6 +363,7 @@ export function InventoryTable({
 			brand: selectedBrand !== 'all' ? selectedBrand : undefined,
 			search: debouncedSearch || undefined,
 			stock: tab === 'low' || tab === 'out' ? tab : undefined,
+			archived: tab === 'archived',
 		}),
 		[selectedCategory, selectedBrand, debouncedSearch, tab],
 	)
@@ -455,13 +465,65 @@ export function InventoryTable({
 				toast.success(t('toast_items_deleted', { count: result.deleted }))
 			}
 			if (result.skipped > 0) {
-				toast.warning(t('toast_items_skipped', { count: result.skipped }))
+				const skippedIds = result.skippedIds
+				toast.warning(t('toast_items_skipped', { count: result.skipped }), {
+					action: {
+						label: t('label_archive_instead'),
+						onClick: () => void runArchive({ ids: skippedIds }, true),
+					},
+				})
 			}
 			selection.clear()
 			refetch()
 			onStatsRefresh()
 		})
 	}
+
+	// Archive / restore: reversible, so it needs no confirmation, only an Undo
+	const runArchive = async (
+		target: ItemSelection,
+		archived: boolean,
+		ids?: string[],
+	) => {
+		const result = await archiveItems(target, archived).catch(() => null)
+
+		if (result?.tooMany) {
+			toast.error(t('toast_selection_too_many', { max: MAX_BULK_ITEMS }))
+			return
+		}
+		if (!result || result.error) {
+			toast.error(result?.message ?? t('label_load_error'))
+			return
+		}
+		if (archived && ids) {
+			setCartIds(prev => prev.filter(id => !ids.includes(id)))
+		}
+		toast.success(
+			t(archived ? 'toast_items_archived' : 'toast_items_restored', {
+				count: result.changed,
+			}),
+			{
+				action: {
+					label: t('label_undo'),
+					onClick: () => void runArchive(target, !archived),
+				},
+			},
+		)
+		selection.clear()
+		refetch()
+		onStatsRefresh()
+	}
+
+	const handleArchiveItem = (item: InventoryItemWithCategory) =>
+		runArchive({ ids: [item.id] }, !item.isArchived, [item.id])
+
+	const handleBulkArchive = () =>
+		startBulk(async () => {
+			await runArchive(
+				selection.toSelection(selectionFilters),
+				tab !== 'archived',
+			)
+		})
 
 	// Bulk actions (they work on the whole selection, not only this page)
 	const handleBulkDelete = () => {
@@ -532,6 +594,7 @@ export function InventoryTable({
 
 			const csv = itemsToCsv(result.items, {
 				name: t('col_item'),
+				sku: t('label_sku'),
 				brand: t('label_brand'),
 				category: t('label_category'),
 				unit: t('col_unit'),
@@ -614,6 +677,8 @@ export function InventoryTable({
 						names: [item.name],
 						count: 1,
 					}),
+				onArchive: handleArchiveItem,
+				onHistory: setHistoryItem,
 				onAddToCart: handleToggleCart,
 				cartIds: cartIdSet,
 				isSelected: selection.isSelected,
@@ -802,6 +867,11 @@ export function InventoryTable({
 							label: t('tab_stock_in_sale'),
 							count: cartIds.length,
 						},
+						{
+							value: 'archived',
+							label: t('tab_stock_archived'),
+							count: stockCounts.archived,
+						},
 					]}
 				/>
 
@@ -853,6 +923,8 @@ export function InventoryTable({
 						categories={categories}
 						onAddToSale={handleBulkAddToSale}
 						onMoveToCategory={handleBulkMove}
+						showArchived={tab === 'archived'}
+						onArchive={handleBulkArchive}
 						onExport={handleBulkExport}
 						onDelete={handleBulkDelete}
 						onClear={selection.clear}
@@ -970,9 +1042,11 @@ export function InventoryTable({
 									>
 										{isSaleTab
 											? t('label_no_sale_items')
-											: isFiltered || tab !== 'all'
-												? t('label_no_items_filtered')
-												: t('label_no_items')}
+											: tab === 'archived' && !isFiltered
+												? t('label_no_archived')
+												: isFiltered || tab !== 'all'
+													? t('label_no_items_filtered')
+													: t('label_no_items')}
 									</TableCell>
 								</TableRow>
 							) : (
@@ -1025,6 +1099,12 @@ export function InventoryTable({
 				categoryNames={categories.map(c => c.name)}
 				brandNames={brands}
 				onSuccess={handleFormSuccess}
+			/>
+
+			<StockHistoryDialog
+				item={historyItem}
+				onClose={() => setHistoryItem(null)}
+				onChanged={handleFormSuccess}
 			/>
 
 			<AddStockDialog

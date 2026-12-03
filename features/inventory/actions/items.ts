@@ -7,6 +7,7 @@ import {
 	getInventoryItemSchema,
 	getAddStockSchema,
 	getBulkUploadRowSchema,
+	getAdjustStockSchema,
 	ItemSelectionSchema,
 	MAX_BULK_ITEMS,
 } from '../schemas/inventory'
@@ -14,6 +15,7 @@ import {
 	createItem as createItemDB,
 	updateItem as updateItemDB,
 	deleteItems as deleteItemsDB,
+	setItemsArchived as setItemsArchivedDB,
 	moveItemsToCategory as moveItemsToCategoryDB,
 	addStock as addStockDB,
 	findSimilarItems,
@@ -32,6 +34,13 @@ import type { BulkUploadRowResolution } from '../types/inventory'
 import { InventoryCategoriesTable, InventoryItemsTable } from '@/drizzle/schema'
 import { db } from '@/drizzle/db'
 import { and, eq, sql } from 'drizzle-orm'
+import { randomUUID } from 'node:crypto'
+import { getPgErrorConstraint } from '../lib/pgError'
+import {
+	adjustStock as adjustStockDB,
+	recordMovements,
+	type MovementInput,
+} from '../db/movements'
 import { findOrCreateCategory as findOrCreateCategoryDB } from '../db/categories'
 
 const ItemSchema = getInventoryItemSchema({})
@@ -75,6 +84,8 @@ export async function addOrUpdateItem(
 			baseSalePriceUsd,
 			comboQtyThreshold: data.comboQtyThreshold ?? null,
 			comboPriceUsd: data.comboPriceUsd ?? null,
+			sku: data.sku ? data.sku : null,
+			reorderLevel: data.reorderLevel ?? null,
 		}
 
 		if (existingId) {
@@ -87,11 +98,15 @@ export async function addOrUpdateItem(
 			})
 			return { error: false, message: t('success_generic'), data: newItem }
 		}
-	} catch {
+	} catch (error) {
+		const isSku = getPgErrorConstraint(error)?.includes('sku')
+
 		return {
 			error: true,
 			message: t('error_generic'),
-			reason: 'Item may already exist with that name and brand',
+			reason: isSku
+				? 'Another item already has this SKU'
+				: 'Item may already exist with that name and brand',
 		}
 	}
 }
@@ -110,6 +125,7 @@ export async function deleteItems(selection: ItemSelection) {
 		tooMany,
 		deleted: 0,
 		skipped: 0,
+		skippedIds: [] as string[],
 	})
 
 	if (userId == null) return fail(t('error_unauthorized'))
@@ -125,7 +141,7 @@ export async function deleteItems(selection: ItemSelection) {
 		)
 		if (tooMany) return fail(t('error_generic'), true)
 
-		const { deleted, skipped } = await deleteItemsDB({
+		const { deleted, skipped, skippedIds } = await deleteItemsDB({
 			ids: items.map(item => item.id),
 			userId,
 		})
@@ -135,6 +151,7 @@ export async function deleteItems(selection: ItemSelection) {
 			tooMany: false,
 			deleted,
 			skipped,
+			skippedIds,
 		}
 	} catch {
 		return fail(t('error_generic'))
@@ -198,6 +215,84 @@ export async function moveItemsToCategory(
 	} catch {
 		// e.g. an item with the same name and brand already exists there
 		return fail(t('error_generic'))
+	}
+}
+
+/** Archives or restores the selected items (they stay in the history). */
+export async function archiveItems(
+	selection: ItemSelection,
+	archived: boolean,
+) {
+	const { userId } = await auth()
+	const t = await getTranslations('server_messages')
+	const fail = (message: string, tooMany = false) => ({
+		error: true,
+		message,
+		tooMany,
+		changed: 0,
+	})
+
+	if (userId == null) return fail(t('error_unauthorized'))
+
+	const parsed = ItemSelectionSchema.safeParse(selection)
+	if (!parsed.success || typeof archived !== 'boolean') {
+		return fail(t('error_generic'))
+	}
+
+	try {
+		const { items, tooMany } = await getItemsBySelection(
+			userId,
+			parsed.data,
+			MAX_BULK_ITEMS,
+		)
+		if (tooMany) return fail(t('error_generic'), true)
+
+		const changed = await setItemsArchivedDB({
+			ids: items.map(item => item.id),
+			archived,
+			userId,
+		})
+
+		return {
+			error: false,
+			message: t('success_generic'),
+			tooMany: false,
+			changed,
+		}
+	} catch {
+		return fail(t('error_generic'))
+	}
+}
+
+/** Corrects the counted stock of an item and records the difference. */
+export async function adjustItemStock(
+	itemId: string,
+	unsafeData: z.infer<ReturnType<typeof getAdjustStockSchema>>,
+) {
+	const { userId } = await auth()
+	const t = await getTranslations('server_messages')
+
+	if (userId == null) {
+		return { error: true, message: t('error_unauthorized') }
+	}
+
+	const parsed = getAdjustStockSchema().safeParse(unsafeData)
+	if (!parsed.success || typeof itemId !== 'string') {
+		return { error: true, message: t('error_generic') }
+	}
+
+	try {
+		const result = await adjustStockDB({
+			id: itemId,
+			userId,
+			newQty: parsed.data.newQty,
+			note: parsed.data.note || null,
+		})
+		if (!result) return { error: true, message: t('error_generic') }
+
+		return { error: false, message: t('success_generic'), ...result }
+	} catch {
+		return { error: true, message: t('error_generic') }
 	}
 }
 
@@ -444,6 +539,8 @@ export async function processBulkUpload(input: {
 		// Phase 3: Build all mutation queries
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any
 		const queries: any[] = []
+		// Stock history lines, recorded last (they read the stock the rows ended with)
+		const movements: MovementInput[] = []
 
 		for (let i = 0; i < input.rows.length; i++) {
 			const row = input.rows[i]
@@ -487,6 +584,13 @@ export async function processBulkUpload(input: {
 						})
 						.where(eq(InventoryItemsTable.id, resolution.mergeWithItemId)),
 				)
+				if (data.stock > 0) {
+					movements.push({
+						itemId: resolution.mergeWithItemId,
+						delta: data.stock,
+						reason: 'import',
+					})
+				}
 
 				merged++
 			} else {
@@ -503,8 +607,14 @@ export async function processBulkUpload(input: {
 						: data.margin
 				const finalSalePrice = data.cost * (1 + finalMargin / 100)
 
+				const newId = randomUUID()
+				if (data.stock > 0) {
+					movements.push({ itemId: newId, delta: data.stock, reason: 'import' })
+				}
+
 				queries.push(
 					db.insert(InventoryItemsTable).values({
+						id: newId,
 						clerkUserId: userId,
 						categoryId,
 						name: data.name,
@@ -522,6 +632,9 @@ export async function processBulkUpload(input: {
 		}
 
 		// Phase 4: Execute all mutations in a single batch
+		if (queries.length > 0 && movements.length > 0) {
+			queries.push(recordMovements(userId, movements))
+		}
 		if (queries.length > 0) {
 			await db.batch(queries as [(typeof queries)[0], ...typeof queries])
 		}

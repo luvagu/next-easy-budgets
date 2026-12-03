@@ -12,6 +12,18 @@ export function getPgErrorCode(error: unknown): string | null {
 	return null
 }
 
+/** Name of the violated constraint (unique, check ...) of a failed query. */
+export function getPgErrorConstraint(error: unknown): string | null {
+	const source = isPostgresError(error)
+		? error
+		: error instanceof Error
+			? error.cause
+			: null
+	const constraint = (source as { constraint?: unknown } | null)?.constraint
+
+	return typeof constraint === 'string' ? constraint : null
+}
+
 /** Division by zero: raised on purpose by the stock guard in `registerSale`. */
 export const PG_DIVISION_BY_ZERO = '22012'
 /** Undefined function: for example `unaccent` when the extension is missing. */
