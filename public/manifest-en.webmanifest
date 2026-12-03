@@ -1,0 +1,87 @@
+{
+	"id": "/",
+	"name": "Easy Budgets",
+	"short_name": "Easy Budgets",
+	"description": "Manage budgets, loans, to-dos and inventory in one free dashboard. Available in English and Spanish.",
+	"lang": "en",
+	"dir": "ltr",
+	"start_url": "/",
+	"scope": "/",
+	"display": "standalone",
+	"orientation": "any",
+	"background_color": "#ffffff",
+	"theme_color": "#ffffff",
+	"categories": ["finance", "productivity"],
+	"icons": [
+		{
+			"src": "/icons/icon-192.png",
+			"sizes": "192x192",
+			"type": "image/png",
+			"purpose": "any"
+		},
+		{
+			"src": "/icons/icon-512.png",
+			"sizes": "512x512",
+			"type": "image/png",
+			"purpose": "any"
+		},
+		{
+			"src": "/icons/icon-maskable-192.png",
+			"sizes": "192x192",
+			"type": "image/png",
+			"purpose": "maskable"
+		},
+		{
+			"src": "/icons/icon-maskable-512.png",
+			"sizes": "512x512",
+			"type": "image/png",
+			"purpose": "maskable"
+		}
+	],
+	"shortcuts": [
+		{
+			"name": "Budgets",
+			"url": "/dashboard/budgets",
+			"icons": [
+				{
+					"src": "/icons/shortcut-budgets.png",
+					"sizes": "96x96",
+					"type": "image/png"
+				}
+			]
+		},
+		{
+			"name": "Loans",
+			"url": "/dashboard/loans",
+			"icons": [
+				{
+					"src": "/icons/shortcut-loans.png",
+					"sizes": "96x96",
+					"type": "image/png"
+				}
+			]
+		},
+		{
+			"name": "To-Do's",
+			"url": "/dashboard/todos",
+			"icons": [
+				{
+					"src": "/icons/shortcut-todos.png",
+					"sizes": "96x96",
+					"type": "image/png"
+				}
+			]
+		},
+		{
+			"name": "Inventory",
+			"url": "/dashboard/inventory",
+			"icons": [
+				{
+					"src": "/icons/shortcut-inventory.png",
+					"sizes": "96x96",
+					"type": "image/png"
+				}
+			]
+		}
+	]
+}

@@ -904,5 +904,17 @@
 		"label_toggle": "Switch language",
 		"en": "English",
 		"es": "Español"
+	},
+	"pwa": {
+		"install_label": "Install app",
+		"install_title": "Install the app",
+		"install_steps_intro": "Add it to your device from Safari:",
+		"install_step_share": "Tap the Share button in Safari's toolbar.",
+		"install_step_add": "Choose \"Add to Home Screen\" (iPhone, iPad) or \"Add to Dock\" (Mac).",
+		"install_done": "App installed",
+		"offline_banner": "You're offline. What's on screen may be out of date, and changes can't be saved until you reconnect.",
+		"back_online": "You're back online.",
+		"action_refresh": "Refresh",
+		"save_failed": "You're offline, so that change wasn't saved. Try again once you're reconnected."
 	}
 }

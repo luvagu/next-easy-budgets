@@ -904,5 +904,17 @@
 		"label_toggle": "Cambiar idioma",
 		"en": "English",
 		"es": "Español"
+	},
+	"pwa": {
+		"install_label": "Instalar app",
+		"install_title": "Instala la app",
+		"install_steps_intro": "Agrégala a tu dispositivo desde Safari:",
+		"install_step_share": "Toca el botón Compartir en la barra de Safari.",
+		"install_step_add": "Elige \"Añadir a pantalla de inicio\" (iPhone, iPad) o \"Añadir al Dock\" (Mac).",
+		"install_done": "App instalada",
+		"offline_banner": "Sin conexión. Lo que ves puede estar desactualizado y no se podrán guardar cambios hasta que te reconectes.",
+		"back_online": "Volviste a tener conexión.",
+		"action_refresh": "Actualizar",
+		"save_failed": "Sin conexión: ese cambio no se guardó. Inténtalo de nuevo cuando te reconectes."
 	}
 }
