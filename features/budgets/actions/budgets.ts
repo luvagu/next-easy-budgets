@@ -64,7 +64,7 @@ export async function createBudget(
 			`/${locale}/dashboard/budget/${newBudget.id}/edit?tab=${TABS.DETAILS}`,
 		)
 	} else {
-		redirect(`/${locale}/dashboard?tab=${TABS.BUDGETS}`)
+		redirect(`/${locale}/dashboard/${TABS.BUDGETS}`)
 	}
 }
 

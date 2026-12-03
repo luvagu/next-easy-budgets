@@ -80,7 +80,7 @@ export default async function EditEntryPage({
 
 	return (
 		<PageWithBackButton
-			backButtonHref={`/dashboard?tab=${returnTap}`}
+			backButtonHref={`/dashboard/${returnTap}`}
 			parentPageName={parentPageName}
 			childPageName={childPageName}
 		>

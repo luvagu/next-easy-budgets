@@ -60,7 +60,7 @@ export async function createLoan(unsafeData: z.infer<typeof LoanEntrySchema>) {
 	if (newLoan != null) {
 		redirect(`/${locale}/dashboard/loan/${newLoan.id}/edit?tab=${TABS.DETAILS}`)
 	} else {
-		redirect(`/${locale}/dashboard?tab=${TABS.LOANS}`)
+		redirect(`/${locale}/dashboard/${TABS.LOANS}`)
 	}
 }
 

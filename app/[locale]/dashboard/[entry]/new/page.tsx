@@ -31,7 +31,7 @@ export default async function NewEntryPage({
 
 	return (
 		<PageWithBackButton
-			backButtonHref={`/dashboard?tab=${returnTap}`}
+			backButtonHref={`/dashboard/${returnTap}`}
 			parentPageName={parentPageName}
 		>
 			<Card>

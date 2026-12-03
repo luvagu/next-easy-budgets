@@ -216,7 +216,9 @@
 		"label_entries_view": "Show active or archived",
 		"label_loan_type": "Loan type",
 		"label_filters": "Filter and sort",
-		"label_card_actions": "Actions for {name}"
+		"label_card_actions": "Actions for {name}",
+		"nav_label": "Dashboard sections",
+		"label_toggle_sidebar": "Toggle sidebar"
 	},
 	"inventory": {
 		"label_add_item": "Add Item",

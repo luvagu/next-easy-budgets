@@ -1,30 +1,26 @@
-import { getBudgets } from '@/features/budgets/db/budgets'
-import { getLoans } from '@/features/loans/db/loans'
-import { auth } from '@clerk/nextjs/server'
-import { getTodos } from '@/features/todos/db/todos'
-import { DashboardPageClient } from './_components/DashboardPageClient'
-import { getItemsCount } from '@/features/inventory/db/items'
+import { redirect } from '@/i18n/navigation'
+import { getLocale } from 'next-intl/server'
+import { TABS } from '@/constants/types'
 
-export default async function DashboardPage() {
-	const { userId, redirectToSignIn } = await auth()
+const SECTIONS: string[] = [
+	TABS.BUDGETS,
+	TABS.LOANS,
+	TABS.TODOS,
+	TABS.INVENTORY,
+]
 
-	if (userId == null) {
-		return redirectToSignIn()
-	}
+/**
+ * /dashboard has no content of its own: each section has its own URL. The old
+ * `?tab=` links (bookmarks, emails) land on the matching section.
+ */
+export default async function DashboardIndexPage({
+	searchParams,
+}: {
+	searchParams: Promise<{ tab?: string }>
+}) {
+	const { tab } = await searchParams
+	const locale = await getLocale()
+	const section = tab && SECTIONS.includes(tab) ? tab : TABS.BUDGETS
 
-	const [budgets, loans, todosLis, inventoryItemCount] = await Promise.all([
-		getBudgets(userId),
-		getLoans(userId),
-		getTodos(userId),
-		getItemsCount(userId),
-	])
-
-	return (
-		<DashboardPageClient
-			budgets={budgets}
-			loans={loans}
-			todosLis={todosLis}
-			inventoryItemCount={inventoryItemCount}
-		/>
-	)
+	return redirect({ href: `/dashboard/${section}`, locale })
 }

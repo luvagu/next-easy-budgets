@@ -216,7 +216,9 @@
 		"label_entries_view": "Mostrar activos o archivados",
 		"label_loan_type": "Tipo de préstamo",
 		"label_filters": "Filtrar y ordenar",
-		"label_card_actions": "Acciones de {name}"
+		"label_card_actions": "Acciones de {name}",
+		"nav_label": "Secciones del tablero",
+		"label_toggle_sidebar": "Mostrar u ocultar la barra lateral"
 	},
 	"inventory": {
 		"label_add_item": "Agregar Artículo",

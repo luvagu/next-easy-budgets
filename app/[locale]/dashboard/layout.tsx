@@ -1,5 +1,17 @@
+import { Suspense } from 'react'
+import { cookies } from 'next/headers'
 import { getTranslations } from 'next-intl/server'
-import { NavBar } from './_components/NavBar'
+import { Show, UserButton } from '@clerk/nextjs'
+import { LocaleSwitcher } from '@/app/[locale]/_components/LocaleSwitcher'
+import { ThemeToggle } from '@/app/[locale]/_components/ThemeToggle'
+import { Separator } from '@/components/ui/separator'
+import {
+	SidebarInset,
+	SidebarProvider,
+	SidebarTrigger,
+} from '@/components/ui/sidebar'
+import { AppSidebar } from './_components/AppSidebar'
+import { SidebarWithCounts } from './_components/SidebarWithCounts'
 
 // dynamic metadata
 export async function generateMetadata() {
@@ -10,13 +22,37 @@ export async function generateMetadata() {
 	}
 }
 
-export default function DashboardLayout({
+export default async function DashboardLayout({
 	children,
 }: LayoutProps<'/[locale]/dashboard'>) {
+	const t = await getTranslations('dashboard')
+	// The sidebar remembers collapsed / expanded in a cookie (set by the component).
+	const defaultOpen = (await cookies()).get('sidebar_state')?.value !== 'false'
+
 	return (
-		<div className='bg-accent min-h-screen'>
-			<NavBar />
-			<main className='container mx-auto py-6 px-4 sm:px-0'>{children}</main>
-		</div>
+		<SidebarProvider defaultOpen={defaultOpen}>
+			<Suspense fallback={<AppSidebar counts={null} />}>
+				<SidebarWithCounts />
+			</Suspense>
+			<SidebarInset>
+				<header className='sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background px-4'>
+					<SidebarTrigger
+						className='-ml-1'
+						aria-label={t('label_toggle_sidebar')}
+					/>
+					<Separator orientation='vertical' className='mr-2 !h-4' />
+					<div className='ml-auto flex items-center gap-1'>
+						<LocaleSwitcher />
+						<ThemeToggle />
+						<Show when='signed-in'>
+							<UserButton />
+						</Show>
+					</div>
+				</header>
+				<div className='mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 p-4 sm:p-6'>
+					{children}
+				</div>
+			</SidebarInset>
+		</SidebarProvider>
 	)
 }

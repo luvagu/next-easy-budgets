@@ -70,11 +70,6 @@ export type FormItemType =
 	| typeof ENTRY_TYPES.EXPENSE
 	| typeof ENTRY_TYPES.INSTALLMENT
 
-export type DashboardTabs =
-	| typeof TABS.BUDGETS
-	| typeof TABS.LOANS
-	| typeof TABS.INVENTORY
-
 export type EntryTabs = typeof TABS.DETAILS | typeof TABS.ITEMS
 
 export type DeleteEntry =
@@ -153,13 +148,6 @@ export type TodoEntryFields = {
 	createdAt: Date
 	updatedAt: Date
 	completed: boolean
-}
-
-export type DashboardPageProps = {
-	budgets: BudgetEntryFields[]
-	loans: LoanEntryFields[]
-	todosLis: TodoEntryFields[]
-	inventoryItemCount: number
 }
 
 export type GridEntriesArray = SharedEntryFields[]
@@ -245,7 +233,6 @@ export type MoveEntryItemsForm = {
 export type LoanTypeTabs = typeof TABS.FOR | typeof TABS.AGAINST
 
 export type UserSettings = {
-	selectedDashboadTab: DashboardTabs
 	selectedLoanTypeTab: LoanTypeTabs
 }
 
