@@ -8,7 +8,6 @@ import {
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { cacheTag } from 'next/dist/server/use-cache/cache-tag'
 import {
-	getInvoiceIdTag,
 	getInvoicesGlobalTag,
 	getUserInvoicesTag,
 	revalidateInvoicesCache,
@@ -509,28 +508,5 @@ export async function getInvoicesByUser(
 		orderBy: ({ createdAt }, { desc }) => desc(createdAt),
 		limit,
 		offset,
-	})
-}
-
-export async function getInvoiceById({
-	id,
-	userId,
-}: {
-	id: string
-	userId: string
-}) {
-	'use cache'
-
-	cacheTag(getInvoiceIdTag(id))
-
-	return await db.query.SalesInvoicesTable.findFirst({
-		where: (fields, { and, eq }) =>
-			and(eq(fields.id, id), eq(fields.clerkUserId, userId)),
-		with: {
-			lineItems: {
-				with: { item: { columns: { name: true, brand: true, unit: true } } },
-			},
-			loan: true,
-		},
 	})
 }

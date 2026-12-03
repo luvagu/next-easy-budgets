@@ -67,11 +67,3 @@ export type BulkUploadRowResolution =
 	| { action: 'create' }
 	| { action: 'merge'; mergeWithItemId: string }
 	| { action: 'skip' }
-
-export type BulkUploadValidationResult = {
-	rowIndex: number
-	status: 'new' | 'exact_match' | 'fuzzy_match' | 'error'
-	exactMatch?: InventoryItem
-	fuzzyMatches?: InventoryItem[]
-	error?: string
-}

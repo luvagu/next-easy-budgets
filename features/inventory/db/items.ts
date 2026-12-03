@@ -18,7 +18,6 @@ import {
 import { cacheTag } from 'next/dist/server/use-cache/cache-tag'
 import {
 	getInventoryGlobalTag,
-	getInventoryItemIdTag,
 	getUserInventoryTag,
 	revalidateInventoryCache,
 } from './cache'
@@ -79,43 +78,6 @@ export async function updateItem(
 	}
 
 	return isSuccess
-}
-
-export async function deleteItem({
-	id,
-	userId,
-}: {
-	id: string
-	userId: string
-}) {
-	// Guard: refuse deletion if any sale line items reference this item
-	const [{ txCount }] = await db
-		.select({ txCount: count() })
-		.from(SaleLineItemsTable)
-		.where(eq(SaleLineItemsTable.itemId, id))
-
-	if (txCount > 0) {
-		throw new Error(
-			`Cannot delete: this item has ${txCount} recorded sale transaction(s). Cancel or return the sale first.`,
-		)
-	}
-
-	const { rowCount } = await db
-		.delete(InventoryItemsTable)
-		.where(
-			and(
-				eq(InventoryItemsTable.id, id),
-				eq(InventoryItemsTable.clerkUserId, userId),
-			),
-		)
-
-	const isDeleted = rowCount > 0
-
-	if (isDeleted) {
-		revalidateInventoryCache({ id, userId })
-	}
-
-	return isDeleted
 }
 
 /**
@@ -213,24 +175,6 @@ export async function moveItemsToCategory({
 }
 
 // ─── QUERIES ─────────────────────────────────────────────────────
-
-export async function getItemById({
-	id,
-	userId,
-}: {
-	id: string
-	userId: string
-}) {
-	'use cache'
-
-	cacheTag(getInventoryItemIdTag(id))
-
-	return await db.query.InventoryItemsTable.findFirst({
-		where: (fields, { and, eq }) =>
-			and(eq(fields.id, id), eq(fields.clerkUserId, userId)),
-		with: { category: true },
-	})
-}
 
 /** SQL: the low-stock threshold of a row (its reorder level, else the default). */
 const lowLevelSql = sql`COALESCE(${InventoryItemsTable.reorderLevel}, ${LOW_STOCK_THRESHOLD})`

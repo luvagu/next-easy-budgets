@@ -330,13 +330,6 @@ export async function addStock(
 
 // ─── DUPLICATE DETECTION ────────────────────────────────────────
 
-export async function checkDuplicates(name: string, brand?: string) {
-	const { userId } = await auth()
-	if (userId == null) return { exact: [], fuzzy: [] }
-
-	return findSimilarItems(userId, name, brand)
-}
-
 // ─── BRAND MANAGEMENT ───────────────────────────────────────────
 
 export async function getBrandsWithCount() {

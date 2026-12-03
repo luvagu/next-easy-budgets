@@ -566,7 +566,7 @@ export function TodosClient({ todosLis }: { todosLis: Todo[] }) {
 			if (
 				target instanceof Element &&
 				target.closest(
-					'input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="dialog"], [role="alertdialog"]',
+					'input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"], [role="combobox"]',
 				)
 			) {
 				return

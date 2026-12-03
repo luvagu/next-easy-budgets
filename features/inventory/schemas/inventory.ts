@@ -89,8 +89,6 @@ export const getInventoryItemSchema = ({
 			},
 		)
 
-export type InventoryItemSchema = ReturnType<typeof getInventoryItemSchema>
-
 // ─── Add Stock ──────────────────────────────────────────────────
 
 export const getAddStockSchema = (message = 'Required') =>
@@ -99,8 +97,6 @@ export const getAddStockSchema = (message = 'Required') =>
 		costPerUnit: z.number().positive(message),
 	})
 
-export type AddStockSchema = ReturnType<typeof getAddStockSchema>
-
 // ─── Stock adjustment (count correction) ────────────────────────
 
 export const getAdjustStockSchema = (message = 'Required') =>
@@ -108,8 +104,6 @@ export const getAdjustStockSchema = (message = 'Required') =>
 		newQty: z.number().int().nonnegative(message),
 		note: z.string().trim().max(200).optional(),
 	})
-
-export type AdjustStockSchema = ReturnType<typeof getAdjustStockSchema>
 
 // ─── Register Sale (Invoice) ────────────────────────────────────
 
@@ -144,8 +138,6 @@ export const getSaleInvoiceSchema = (
 			}
 		})
 
-export type SaleInvoiceSchema = ReturnType<typeof getSaleInvoiceSchema>
-
 // ─── Bulk Upload Row ────────────────────────────────────────────
 
 export const getBulkUploadRowSchema = (message = 'Required') =>
@@ -160,6 +152,3 @@ export const getBulkUploadRowSchema = (message = 'Required') =>
 		// NOTE: 'salePrice' is an exact parser key — never translate this in i18n dicts.
 		salePrice: z.number().positive().optional(),
 	})
-
-export const getBulkUploadSchema = (message = 'Required') =>
-	z.array(getBulkUploadRowSchema(message)).min(1, 'At least one row required')
