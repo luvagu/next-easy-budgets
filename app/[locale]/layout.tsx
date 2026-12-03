@@ -61,7 +61,11 @@ export default async function RootLayout({
 
 	return (
 		<ClerkProvider>
-			<html lang={locale} suppressHydrationWarning>
+			<html
+				lang={locale}
+				data-scroll-behavior='smooth'
+				suppressHydrationWarning
+			>
 				<body
 					className={`${geistSans.variable} ${geistMono.variable} antialiased font-sans bg-background`}
 				>
