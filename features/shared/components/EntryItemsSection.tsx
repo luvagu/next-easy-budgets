@@ -346,7 +346,7 @@ export function EntryItemsSection({
 					<p className='mr-auto px-1 text-sm font-medium' aria-live='polite'>
 						{t('label_n_selected', { count: selectedIds.length })}
 					</p>
-					{entries.length > 0 && (
+					{!isInstallment && entries.length > 0 && (
 						<Button
 							variant='outline'
 							size='sm'
@@ -634,7 +634,7 @@ export function EntryItemsSection({
 				</AlertDialogContent>
 			</AlertDialog>
 
-			{entries.length > 0 && (
+			{!isInstallment && entries.length > 0 && (
 				<MoveEntryItems
 					open={moveOpen}
 					setOpen={open => {
@@ -642,7 +642,7 @@ export function EntryItemsSection({
 						if (!open) setSelected(new Set())
 					}}
 					checkedItemIds={selectedIds}
-					entryItem={entryItem}
+					entryItem={ENTRY_TYPES.EXPENSE}
 					parentId={parentId}
 					entries={entries}
 					items={items.map(item => ({ id: item.id, name: item.name }))}

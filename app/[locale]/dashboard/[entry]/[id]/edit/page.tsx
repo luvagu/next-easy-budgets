@@ -18,7 +18,7 @@ import { EntryDetailHeader } from '@/features/shared/components/EntryDetailHeade
 import { EntryItemsSection } from '@/features/shared/components/EntryItemsSection'
 import { EntrySummary } from '@/features/shared/components/EntrySummary'
 import { getBudget, getBudgets } from '@/features/budgets/db/budgets'
-import { getLoan, getLoans } from '@/features/loans/db/loans'
+import { getLoan } from '@/features/loans/db/loans'
 import { Badge } from '@/components/ui/badge'
 import { FreshOnNavigation } from '@/app/[locale]/dashboard/_components/FreshOnNavigation'
 
@@ -55,10 +55,10 @@ export default async function EditEntryPage({
 
 	if (!entryData) notFound()
 
-	const budgets = isBudget ? await getBudgets(userId) : undefined
-	const loans = isLoan ? await getLoans(userId) : undefined
-
-	const entries = (budgets || loans || []).filter(entry => entry.id !== id)
+	// Only budgets can move items to another entry
+	const entries = isBudget
+		? (await getBudgets(userId)).filter(entry => entry.id !== id)
+		: []
 
 	const items = budgetData?.budgetExpenses || loanData?.loanInstallments || []
 	const total = budgetData?.totalQuota ?? loanData?.totalDebt ?? 0

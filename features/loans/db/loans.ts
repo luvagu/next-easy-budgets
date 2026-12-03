@@ -334,69 +334,6 @@ export async function updateLoanInstallments(
 	return false
 }
 
-export async function moveLoanInstallments({
-	oldParentId,
-	newParentId,
-	installments,
-	userId,
-}: {
-	installments: Partial<typeof InstallmentsTable.$inferInsert>[]
-	oldParentId: string
-	newParentId: string
-	userId: string
-}) {
-	const oldLoan = await getLoan({ id: oldParentId, userId })
-	const newLoan = await getLoan({ id: newParentId, userId })
-
-	if (!oldLoan || !newLoan) return false
-
-	const statements: BatchItem<'pg'>[] = []
-
-	installments.forEach(installment => {
-		if (installment.id != null) {
-			statements.push(
-				db
-					.update(InstallmentsTable)
-					.set({ ...installment, parentId: newParentId })
-					.where(
-						and(
-							eq(InstallmentsTable.id, installment.id),
-							eq(InstallmentsTable.parentId, oldParentId),
-						),
-					),
-			)
-		}
-	})
-
-	if (statements.length > 0) {
-		const rowCount = await db.batch(statements as [BatchItem<'pg'>])
-		const isSuccess = rowCount.length > 0
-
-		if (isSuccess) {
-			installments.forEach(installment => {
-				revalidateInstallmentsCache({
-					id: installment.id!,
-					parentId: newParentId,
-				})
-			})
-
-			await recalculateLoanTotals({
-				parentId: oldParentId,
-				userId,
-			})
-
-			await recalculateLoanTotals({
-				parentId: newParentId,
-				userId,
-			})
-		}
-
-		return isSuccess
-	}
-
-	return false
-}
-
 export async function recalculateLoanTotals({
 	parentId,
 	userId,
