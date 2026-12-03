@@ -208,6 +208,12 @@ export function EntryItemsSection({
 			}
 
 			setDraftErrors(errors)
+			// Once the errors are rendered, put focus on the first invalid field.
+			requestAnimationFrame(() =>
+				document
+					.querySelector<HTMLInputElement>('tbody input[aria-invalid="true"]')
+					?.focus(),
+			)
 			return
 		}
 
