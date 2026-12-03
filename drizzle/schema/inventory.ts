@@ -1,5 +1,7 @@
-import { relations } from 'drizzle-orm'
+import { relations, sql } from 'drizzle-orm'
 import {
+	boolean,
+	check,
 	index,
 	integer,
 	pgTable,
@@ -52,6 +54,12 @@ export const InventoryItemsTable = pgTable(
 		stockQty: integer('stock_qty').notNull().default(0),
 		comboQtyThreshold: integer('combo_qty_threshold'),
 		comboPriceUsd: real('combo_price_usd'),
+		/** Optional stock keeping unit, unique per user when set. */
+		sku: text('sku'),
+		/** Low-stock threshold of this item; null uses the default (5). */
+		reorderLevel: integer('reorder_level'),
+		/** Hidden from the list but kept (items with sales cannot be deleted). */
+		isArchived: boolean('is_archived').notNull().default(false),
 		createdAt,
 		updatedAt,
 	},
@@ -62,6 +70,11 @@ export const InventoryItemsTable = pgTable(
 			table.clerkUserId,
 			table.name,
 			table.brand,
+		),
+		unique('inventory_items.user_sku_unique').on(table.clerkUserId, table.sku),
+		check(
+			'inventory_items.stock_qty_non_negative',
+			sql`${table.stockQty} >= 0`,
 		),
 	],
 )
@@ -118,6 +131,45 @@ export const SaleLineItemsTable = pgTable(
 	],
 )
 
+// ─── INVENTORY MOVEMENTS (stock history) ─────────────────────────
+
+export type InventoryMovementReason =
+	| 'opening'
+	| 'sale'
+	| 'refund'
+	| 'cancellation'
+	| 'restock'
+	| 'adjustment'
+	| 'import'
+
+export const InventoryMovementsTable = pgTable(
+	'inventory_movements',
+	{
+		id,
+		clerkUserId: text('clerk_user_id').notNull(),
+		itemId: uuid('item_id')
+			.notNull()
+			.references(() => InventoryItemsTable.id, { onDelete: 'cascade' }),
+		/** Units added (positive) or removed (negative). */
+		delta: integer('delta').notNull(),
+		/** Stock right after this movement. */
+		stockAfter: integer('stock_after').notNull(),
+		reason: text('reason').$type<InventoryMovementReason>().notNull(),
+		note: text('note'),
+		invoiceId: uuid('invoice_id').references(() => SalesInvoicesTable.id, {
+			onDelete: 'set null',
+		}),
+		createdAt,
+	},
+	table => [
+		index('inventory_movements.clerk_user_id_index').on(table.clerkUserId),
+		index('inventory_movements.item_created_index').on(
+			table.itemId,
+			table.createdAt,
+		),
+	],
+)
+
 // ─── EXCHANGE RATES CACHE (Global — no clerkUserId) ──────────────
 
 export const ExchangeRatesCacheTable = pgTable('exchange_rates_cache', {
@@ -145,6 +197,17 @@ export const inventoryItemsRelations = relations(
 			references: [InventoryCategoriesTable.id],
 		}),
 		saleLineItems: many(SaleLineItemsTable),
+		movements: many(InventoryMovementsTable),
+	}),
+)
+
+export const inventoryMovementsRelations = relations(
+	InventoryMovementsTable,
+	({ one }) => ({
+		item: one(InventoryItemsTable, {
+			fields: [InventoryMovementsTable.itemId],
+			references: [InventoryItemsTable.id],
+		}),
 	}),
 )
 
