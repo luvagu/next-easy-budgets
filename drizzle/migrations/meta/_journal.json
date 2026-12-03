@@ -15,6 +15,13 @@
       "when": 1796261355082,
       "tag": "0001_chunky_meltdown",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796316650636,
+      "tag": "0002_todos_inventory_phase3",
+      "breakpoints": true
     }
   ]
 }
