@@ -1,17 +1,16 @@
+import { cookies } from 'next/headers'
 import { redirect } from '@/i18n/navigation'
 import { getLocale } from 'next-intl/server'
 import { TABS } from '@/constants/types'
-
-const SECTIONS: string[] = [
-	TABS.BUDGETS,
-	TABS.LOANS,
-	TABS.TODOS,
-	TABS.INVENTORY,
-]
+import {
+	LAST_SECTION_COOKIE,
+	parseDashboardSection,
+} from '@/lib/dashboardSection'
 
 /**
  * /dashboard has no content of its own: each section has its own URL. The old
- * `?tab=` links (bookmarks, emails) land on the matching section.
+ * `?tab=` links (bookmarks, emails) land on the matching section; otherwise the
+ * user returns to the section they visited last (Budgets on a first visit).
  */
 export default async function DashboardIndexPage({
 	searchParams,
@@ -20,7 +19,12 @@ export default async function DashboardIndexPage({
 }) {
 	const { tab } = await searchParams
 	const locale = await getLocale()
-	const section = tab && SECTIONS.includes(tab) ? tab : TABS.BUDGETS
+	const remembered = (await cookies()).get(LAST_SECTION_COOKIE)?.value
+
+	const section =
+		parseDashboardSection(tab) ??
+		parseDashboardSection(remembered) ??
+		TABS.BUDGETS
 
 	return redirect({ href: `/dashboard/${section}`, locale })
 }

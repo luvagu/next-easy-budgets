@@ -11,6 +11,7 @@ import {
 	SidebarTrigger,
 } from '@/components/ui/sidebar'
 import { AppSidebar } from './_components/AppSidebar'
+import { RememberDashboardSection } from './_components/RememberDashboardSection'
 import { SidebarWithCounts } from './_components/SidebarWithCounts'
 
 // dynamic metadata
@@ -31,6 +32,7 @@ export default async function DashboardLayout({
 
 	return (
 		<SidebarProvider defaultOpen={defaultOpen}>
+			<RememberDashboardSection />
 			<Suspense fallback={<AppSidebar counts={null} />}>
 				<SidebarWithCounts />
 			</Suspense>
