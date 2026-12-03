@@ -12,9 +12,10 @@ import {
 } from '@tanstack/react-table'
 
 /**
- * Features of the inventory table. Pagination and filtering run on the server
- * (`manualPagination`), so only the page's rows are sorted in the browser.
- * `sortFns` lists what the `'auto'` sort resolves to.
+ * Features of the inventory table. Pagination, sorting and filtering all run on
+ * the server (`manualPagination`, `manualSorting`), so a sort applies to the
+ * whole list. `sortedRowModel` and `sortFns` are kept so the column sort
+ * buttons keep working; the rows arrive already sorted.
  */
 export const inventoryTableFeatures = tableFeatures({
 	rowSortingFeature,
