@@ -45,6 +45,35 @@ export async function createTodo(data: typeof TodosTable.$inferInsert) {
 	return newTodo
 }
 
+/**
+ * Adds several tasks at the top of the manual order, keeping the order they
+ * were given in (first name on top).
+ */
+export async function createTodos(names: string[], userId: string) {
+	if (names.length === 0) return 0
+
+	const [{ min }] = await db
+		.select({ min: sql<number | null>`min(${TodosTable.position})` })
+		.from(TodosTable)
+		.where(eq(TodosTable.clerkUserId, userId))
+	const top = Number(min ?? 0)
+
+	const inserted = await db
+		.insert(TodosTable)
+		.values(
+			names.map((name, index) => ({
+				clerkUserId: userId,
+				name: normalizeEntryName(name),
+				position: top - names.length + index,
+			})),
+		)
+		.returning({ id: TodosTable.id })
+
+	revalidateTodosCache({ userId })
+
+	return inserted.length
+}
+
 export async function updateTodo(
 	data: Partial<typeof TodosTable.$inferInsert>,
 	{ id, userId }: { id: string; userId: string },
