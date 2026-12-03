@@ -22,6 +22,8 @@ import {
 	SidebarRail,
 } from '@/components/ui/sidebar'
 import { TABS } from '@/constants/types'
+import { ReminderDot } from '@/features/reminders/components/ReminderDot'
+import type { ReminderSource } from '@/features/reminders/types'
 
 export type SidebarCounts = {
 	budgets: number
@@ -49,6 +51,7 @@ export function AppSidebar({ counts }: { counts: SidebarCounts | null }) {
 			// The singular entry pages (/dashboard/budget/...) belong to this section.
 			matches: ['/dashboard/budgets', '/dashboard/budget/'],
 			count: counts?.budgets,
+			reminders: undefined as ReminderSource | undefined,
 		},
 		{
 			key: TABS.LOANS,
@@ -56,6 +59,7 @@ export function AppSidebar({ counts }: { counts: SidebarCounts | null }) {
 			icon: HandCoinsIcon,
 			matches: ['/dashboard/loans', '/dashboard/loan/'],
 			count: counts?.loans,
+			reminders: 'loan' as ReminderSource | undefined,
 		},
 		{
 			key: TABS.TODOS,
@@ -63,6 +67,7 @@ export function AppSidebar({ counts }: { counts: SidebarCounts | null }) {
 			icon: ListChecksIcon,
 			matches: ['/dashboard/todos'],
 			count: counts?.todos,
+			reminders: 'todo' as ReminderSource | undefined,
 		},
 		{
 			key: TABS.INVENTORY,
@@ -70,6 +75,8 @@ export function AppSidebar({ counts }: { counts: SidebarCounts | null }) {
 			icon: PackageIcon,
 			matches: ['/dashboard/inventory'],
 			count: counts?.inventory,
+			// Credit invoices that are due
+			reminders: 'invoice' as ReminderSource | undefined,
 		},
 	]
 
@@ -128,6 +135,7 @@ export function AppSidebar({ counts }: { counts: SidebarCounts | null }) {
 												<span>{item.label}</span>
 											</Link>
 										</SidebarMenuButton>
+										{item.reminders && <ReminderDot source={item.reminders} />}
 										{item.count != null && (
 											<SidebarMenuBadge
 												aria-hidden
