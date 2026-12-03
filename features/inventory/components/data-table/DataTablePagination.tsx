@@ -1,7 +1,8 @@
 'use client'
 
 import { useTranslations } from 'next-intl'
-import { Table } from '@tanstack/react-table'
+import type { ReactTable, RowData } from '@tanstack/react-table'
+import type { InventoryTableFeatures } from './tableFeatures'
 import { Button } from '@/components/ui/button'
 import {
 	Select,
@@ -19,12 +20,12 @@ import {
 
 const PAGE_SIZE_OPTIONS = [10, 20, 30, 40, 50]
 
-interface DataTablePaginationProps<TData> {
-	table: Table<TData>
+interface DataTablePaginationProps<TData extends RowData> {
+	table: ReactTable<InventoryTableFeatures, TData>
 	totalCount: number
 }
 
-export function DataTablePagination<TData>({
+export function DataTablePagination<TData extends RowData>({
 	table,
 	totalCount,
 }: DataTablePaginationProps<TData>) {
@@ -43,7 +44,7 @@ export function DataTablePagination<TData>({
 						{t('label_rows')}
 					</span>
 					<Select
-						value={String(table.getState().pagination.pageSize)}
+						value={String(table.state.pagination.pageSize)}
 						onValueChange={value => table.setPageSize(Number(value))}
 					>
 						<SelectTrigger size='sm' className='w-20 bg-background'>
@@ -62,7 +63,7 @@ export function DataTablePagination<TData>({
 				{/* Page info */}
 				<span className='text-xs text-muted-foreground tabular-nums whitespace-nowrap'>
 					{t('label_page_of', {
-						page: String(table.getState().pagination.pageIndex + 1),
+						page: String(table.state.pagination.pageIndex + 1),
 						total: String(table.getPageCount() || 1),
 					})}
 				</span>

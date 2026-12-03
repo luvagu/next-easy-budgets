@@ -1,15 +1,11 @@
 'use client'
 
 import { useTranslations } from 'next-intl'
-import { useEffect, useMemo, useRef, useState, useTransition } from 'react'
+import { useEffect, useMemo, useState, useTransition } from 'react'
 import {
-	useReactTable,
-	getCoreRowModel,
-	getPaginationRowModel,
-	getSortedRowModel,
-	flexRender,
+	useTable,
 	type SortingState,
-	type VisibilityState,
+	type ColumnVisibilityState,
 	type PaginationState,
 } from '@tanstack/react-table'
 import {
@@ -29,6 +25,7 @@ import {
 	TagsIcon,
 } from 'lucide-react'
 import { getColumns } from './data-table/columns'
+import { inventoryTableFeatures } from './data-table/tableFeatures'
 import { DataTablePagination } from './data-table/DataTablePagination'
 import { DataTableToolbar } from './data-table/DataTableToolbar'
 import { ItemFormDialog } from './ItemFormDialog'
@@ -92,13 +89,12 @@ export function InventoryTable({
 		pageSize: 10,
 	})
 	const [columnVisibility, setColumnVisibility] =
-		useLocalStorage<VisibilityState>('inventoryColumnVisibility', {})
+		useLocalStorage<ColumnVisibilityState>('inventoryColumnVisibility', {})
 
 	// Cart state — persisted to localStorage so items survive page refresh
-	const [cartItems, setCartItems, clearCart] = useLocalStorage<InventoryItemWithCategory[]>(
-		'inventory-cart',
-		[],
-	)
+	const [cartItems, setCartItems, clearCart] = useLocalStorage<
+		InventoryItemWithCategory[]
+	>('inventory-cart', [])
 
 	// Debounce search: after 300 ms of no typing, update debouncedSearch and reset to page 0
 	useEffect(() => {
@@ -109,8 +105,12 @@ export function InventoryTable({
 		return () => clearTimeout(timer)
 	}, [searchInput])
 
-	// Main fetch — runs on every pagination / filter change
-	const fetchData = () => {
+	// Bumped by the handlers below to reload the current page after a change
+	const [refreshKey, setRefreshKey] = useState(0)
+	const refetch = () => setRefreshKey(key => key + 1)
+
+	// Main fetch: runs on every pagination / filter change, and on `refetch()`
+	useEffect(() => {
 		startTransition(async () => {
 			const result = await fetchInventoryData({
 				categoryId: selectedCategory !== 'all' ? selectedCategory : undefined,
@@ -126,20 +126,13 @@ export function InventoryTable({
 				setTotalCount(result.totalCount)
 			}
 		})
-	}
-
-	// Keep a ref to the current fetchData so success handlers always call the latest version
-	const fetchDataRef = useRef(fetchData)
-	fetchDataRef.current = fetchData
-
-	useEffect(() => {
-		fetchDataRef.current()
 	}, [
 		pagination.pageIndex,
 		pagination.pageSize,
 		debouncedSearch,
 		selectedCategory,
 		selectedBrand,
+		refreshKey,
 	])
 
 	// Reset page when category/brand filters change
@@ -165,12 +158,12 @@ export function InventoryTable({
 	}
 
 	const handleFormSuccess = () => {
-		fetchDataRef.current()
+		refetch()
 		onStatsRefresh()
 	}
 
 	const handleSaleSuccess = () => {
-		fetchDataRef.current()
+		refetch()
 		onStatsRefresh()
 		clearCart()
 	}
@@ -190,7 +183,7 @@ export function InventoryTable({
 			toast.error(result.message)
 		} else {
 			toast.success(t('toast_item_deleted'))
-			fetchDataRef.current()
+			refetch()
 			onStatsRefresh()
 		}
 	}
@@ -198,11 +191,8 @@ export function InventoryTable({
 	// Cart handlers
 	const handleAddToCart = (item: InventoryItemWithCategory) => {
 		const isAlreadyInCart = cartItems.some(i => i.id === item.id)
-		setCartItems(
-			prev =>
-				isAlreadyInCart
-					? prev.filter(i => i.id !== item.id)
-					: [...prev, item],
+		setCartItems(prev =>
+			isAlreadyInCart ? prev.filter(i => i.id !== item.id) : [...prev, item],
 		)
 		if (isAlreadyInCart) {
 			toast.warning(t('toast_item_removed_from_cart', { item: item.name }))
@@ -233,7 +223,8 @@ export function InventoryTable({
 		[cartItems],
 	)
 
-	const table = useReactTable({
+	const table = useTable({
+		features: inventoryTableFeatures,
 		data: items,
 		columns,
 		getRowId: row => row.id,
@@ -248,11 +239,7 @@ export function InventoryTable({
 			const newVal = typeof v === 'function' ? v(columnVisibility) : v
 			setColumnVisibility(newVal)
 		},
-		getCoreRowModel: getCoreRowModel(),
-		getPaginationRowModel: getPaginationRowModel(),
-		getSortedRowModel: getSortedRowModel(),
 		manualPagination: true,
-		manualFiltering: true,
 		pageCount: Math.ceil(totalCount / pagination.pageSize),
 	})
 
@@ -338,12 +325,9 @@ export function InventoryTable({
 												header.getSize() !== 150 ? header.getSize() : undefined,
 										}}
 									>
-										{header.isPlaceholder
-											? null
-											: flexRender(
-													header.column.columnDef.header,
-													header.getContext(),
-												)}
+										{header.isPlaceholder ? null : (
+											<table.FlexRender header={header} />
+										)}
 									</TableHead>
 								))}
 							</TableRow>
@@ -375,10 +359,7 @@ export function InventoryTable({
 								<TableRow key={row.id}>
 									{row.getVisibleCells().map(cell => (
 										<TableCell key={cell.id}>
-											{flexRender(
-												cell.column.columnDef.cell,
-												cell.getContext(),
-											)}
+											<table.FlexRender cell={cell} />
 										</TableCell>
 									))}
 								</TableRow>

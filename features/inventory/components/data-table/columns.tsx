@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import { cn, formatUsd } from '@/lib/utils'
 import type { InventoryItemWithCategory } from '../../types/inventory'
+import type { InventoryTableFeatures } from './tableFeatures'
 
 type ColumnsConfig = {
 	onEdit: (item: InventoryItemWithCategory) => void
@@ -33,7 +34,7 @@ type ColumnsConfig = {
 
 export function getColumns(
 	config: ColumnsConfig,
-): ColumnDef<InventoryItemWithCategory>[] {
+): ColumnDef<InventoryTableFeatures, InventoryItemWithCategory>[] {
 	const { onEdit, onAddStock, onDelete, onAddToCart, cartItems, t } = config
 
 	return [
@@ -64,7 +65,10 @@ export function getColumns(
 						)}
 					>
 						<ShoppingCartIcon
-							className={cn('size-4', isInCart && !outOfStock && 'fill-current')}
+							className={cn(
+								'size-4',
+								isInCart && !outOfStock && 'fill-current',
+							)}
 						/>
 					</Button>
 				)
