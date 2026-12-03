@@ -10,7 +10,13 @@ import type { DashboardStats, InventoryInsights } from '../types/inventory'
  * The table renders at once; the stats stream in (skeletons until then) and
  * the exchange rates are only fetched when the calculator is opened.
  */
-export function InventoryClient({ title }: { title: string }) {
+export function InventoryClient({
+	title,
+	notice,
+}: {
+	title: string
+	notice?: React.ReactNode
+}) {
 	const [stats, setStats] = useState<DashboardStats | null>(null)
 	const [insights, setInsights] = useState<InventoryInsights | null>(null)
 	const [rates, setRates] = useState<Record<string, number>>({})
@@ -50,6 +56,7 @@ export function InventoryClient({ title }: { title: string }) {
 	return (
 		<InventoryTable
 			title={title}
+			notice={notice}
 			stats={stats}
 			insights={insights}
 			exchangeRates={rates}

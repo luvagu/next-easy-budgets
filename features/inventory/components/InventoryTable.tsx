@@ -123,6 +123,8 @@ const EMPTY_ITEMS: InventoryItemWithCategory[] = []
 
 interface InventoryTableProps {
 	title: string
+	/** Shown under the header (the credit invoices that are due). */
+	notice?: React.ReactNode
 	/** `null` while the stats load (they must not block the table). */
 	stats: DashboardStats | null
 	/** `null` while the insights load. */
@@ -134,6 +136,7 @@ interface InventoryTableProps {
 
 export function InventoryTable({
 	title,
+	notice,
 	stats,
 	insights,
 	exchangeRates,
@@ -806,6 +809,8 @@ export function InventoryTable({
 				onCommandMenu={() => setCommandOpen(true)}
 				onTaxonomy={() => setTaxonomyOpen(true)}
 			/>
+
+			{notice}
 
 			<InventoryStats
 				stats={stats}
