@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import {
 	CalculatorIcon,
+	GlobeIcon,
 	CommandIcon,
 	DownloadIcon,
 	HistoryIcon,
@@ -29,6 +30,7 @@ export function InventoryHeader({
 	onRegisterSale,
 	onAddItem,
 	onCalculator,
+	onRegion,
 	onBulkUpload,
 	onSalesHistory,
 	onTaxonomy,
@@ -40,7 +42,9 @@ export function InventoryHeader({
 	cartCount: number
 	onRegisterSale: () => void
 	onAddItem: () => void
-	onCalculator: () => void
+	/** Only where the calculator applies (see the region setting). */
+	onCalculator?: () => void
+	onRegion: () => void
 	onBulkUpload: () => void
 	onSalesHistory: () => void
 	onTaxonomy: () => void
@@ -94,10 +98,12 @@ export function InventoryHeader({
 							{t('label_command_menu')}
 							<DropdownMenuShortcut>⌘/Ctrl K</DropdownMenuShortcut>
 						</DropdownMenuItem>
-						<DropdownMenuItem onSelect={onCalculator}>
-							<CalculatorIcon className='size-3.5' aria-hidden />
-							{t('label_calculator')}
-						</DropdownMenuItem>
+						{onCalculator && (
+							<DropdownMenuItem onSelect={onCalculator}>
+								<CalculatorIcon className='size-3.5' aria-hidden />
+								{t('label_calculator')}
+							</DropdownMenuItem>
+						)}
 						<DropdownMenuItem onSelect={onBulkUpload}>
 							<UploadIcon className='size-3.5' aria-hidden />
 							{t('label_bulk_upload')}
@@ -112,7 +118,11 @@ export function InventoryHeader({
 						</DropdownMenuItem>
 						<DropdownMenuItem onSelect={onTaxonomy}>
 							<TagsIcon className='size-3.5' aria-hidden />
-							{t('label_manage_taxonomy')}
+							{t('label_manage_taxonomy')}{' '}
+						</DropdownMenuItem>
+						<DropdownMenuItem onSelect={onRegion}>
+							<GlobeIcon className='size-3.5' aria-hidden />
+							{t('label_region')}
 						</DropdownMenuItem>
 					</DropdownMenuContent>
 				</DropdownMenu>
