@@ -9,7 +9,8 @@ import {
 	getProjectedRevenue,
 	getTotalSalesAllTime,
 } from '../db/items'
-import type { DashboardStats } from '../types/inventory'
+import { getInventoryInsights as getInsightsDB } from '../db/insights'
+import type { DashboardStats, InventoryInsights } from '../types/inventory'
 
 export async function getDashboardStats(): Promise<DashboardStats | null> {
 	const { userId } = await auth()
@@ -39,4 +40,11 @@ export async function getDashboardStats(): Promise<DashboardStats | null> {
 		projectedRevenue,
 		totalSalesAllTime,
 	}
+}
+
+export async function getInventoryInsights(): Promise<InventoryInsights | null> {
+	const { userId } = await auth()
+	if (userId == null) return null
+
+	return getInsightsDB(userId)
 }
