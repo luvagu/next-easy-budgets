@@ -10,6 +10,7 @@ import {
 	getUserInvoicesTag,
 } from '@/features/inventory/db/cache'
 import { INVOICE_NUM_PREFIX } from '@/features/inventory/constants/constants'
+import { getLoanAttentionDate } from '@/lib/entryStatus'
 import { isLoanPaid } from '@/lib/utils'
 import type { ReminderItem, ReminderSources } from '../types'
 
@@ -69,18 +70,21 @@ export async function getReminderSources(
 			loansResult.status === 'fulfilled'
 				? {
 						ok: true,
-						items: loansResult.value.flatMap((loan): ReminderItem[] =>
-							loan.isArchived ||
-							isLoanPaid(loan) ||
-							loan.dueDate == null ||
-							invoiceLoanIds.has(loan.id)
+						items: loansResult.value.flatMap((loan): ReminderItem[] => {
+							// The earlier of the next installment due and the pay off date
+							const dueDate = getLoanAttentionDate(loan)
+
+							return loan.isArchived ||
+								isLoanPaid(loan) ||
+								dueDate == null ||
+								invoiceLoanIds.has(loan.id)
 								? []
 								: [
 										{
 											key: `loan:${loan.id}`,
 											source: 'loan',
 											title: loan.name,
-											dueDate: loan.dueDate,
+											dueDate,
 											href: `/dashboard/loan/${loan.id}/edit`,
 											amount: Math.max(
 												(loan.totalDebt ?? 0) - (loan.installmensTotal ?? 0),
@@ -88,8 +92,8 @@ export async function getReminderSources(
 											),
 											isAgainst: loan.isAgainst,
 										},
-									],
-						),
+									]
+						}),
 					}
 				: { ok: false },
 		todo:

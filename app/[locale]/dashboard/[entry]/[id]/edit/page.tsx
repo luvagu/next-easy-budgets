@@ -76,9 +76,14 @@ export default async function EditEntryPage({
 				entryItem={entryItem}
 				parentId={id}
 				remaining={remaining}
+				loan={loanData}
 			>
 				<div className='space-y-6'>
-					<EntryDetailHeader type={entry} entryData={entryData} />
+					<EntryDetailHeader
+						type={entry}
+						entryData={entryData}
+						itemCount={items.length}
+					/>
 					<EntrySummary type={entry} entryData={entryData} />
 					<Tabs defaultValue={activeTab} className='gap-4'>
 						<TabsList>
@@ -100,7 +105,7 @@ export default async function EditEntryPage({
 								total={total}
 								items={items}
 								entries={entries}
-								readOnly={entryData.isArchived}
+								readOnly={loanData?.isArchived}
 							/>
 						</TabsContent>
 						<TabsContent value={TABS.DETAILS}>

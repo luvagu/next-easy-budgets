@@ -1,5 +1,12 @@
 import type { CardBgColors } from '@/constants/types'
-import { daysUntilDateString, parseDateString } from '@/lib/dates'
+import {
+	countInstallmentsLeft,
+	daysUntilDateString,
+	nextDueDate,
+	parseDateString,
+	todayDateString,
+	type ScheduleType,
+} from '@/lib/dates'
 import { getDueDateStatus, isLoanPaid } from '@/lib/utils'
 
 /** Days before the due date at which an unpaid loan counts as "due soon". */
@@ -22,10 +29,76 @@ export const LOAN_STATUSES: LoanStatus[] = [
 ]
 export const BUDGET_STATUSES: BudgetStatus[] = ['over', 'warning', 'healthy']
 
-type LoanLike = {
+export type LoanLike = {
 	totalDebt?: number | null
 	installmensTotal?: number | null
+	dueAmount?: number | null
 	dueDate?: string | null
+	settlementDate?: string | null
+	scheduleType?: ScheduleType
+	scheduleValue?: number | null
+}
+
+/**
+ * The date that decides if an unpaid loan is overdue / due soon: the earlier of
+ * the next installment due and the pay off date.
+ */
+export function getLoanAttentionDate(loan: LoanLike) {
+	const dates = [loan.dueDate, loan.settlementDate].filter(
+		(date): date is string => date != null,
+	)
+
+	return dates.length > 0 ? dates.reduce((a, b) => (a <= b ? a : b)) : null
+}
+
+/**
+ * The one date a loan card shows: the next installment due for a recurring
+ * schedule, otherwise the pay off date. Once the pay off date has passed it
+ * takes over, since that is what makes the loan overdue.
+ */
+export function getLoanDisplayDate(
+	loan: LoanLike,
+): { kind: 'next' | 'settlement'; date: string } | null {
+	const isRecurring = loan.scheduleType && loan.scheduleType !== 'none'
+
+	if (!isRecurring) {
+		const date = loan.settlementDate ?? loan.dueDate
+
+		return date ? { kind: 'settlement', date } : null
+	}
+
+	if (loan.settlementDate && loan.settlementDate < todayDateString()) {
+		return { kind: 'settlement', date: loan.settlementDate }
+	}
+
+	return loan.dueDate ? { kind: 'next', date: loan.dueDate } : null
+}
+
+/**
+ * Installment size that pays the balance off by the pay off date, one per
+ * schedule date left; null without a recurring schedule and pay off date.
+ */
+export function getSuggestedInstallment(loan: LoanLike) {
+	if (isLoanPaid(loan) || !loan.scheduleType || loan.scheduleType === 'none') {
+		return null
+	}
+
+	const count = countInstallmentsLeft(
+		{
+			scheduleType: loan.scheduleType,
+			scheduleValue: loan.scheduleValue ?? null,
+		},
+		loan.dueDate ?? null,
+		loan.settlementDate,
+	)
+	const remaining = Math.max(
+		loan.dueAmount ?? (loan.totalDebt ?? 0) - (loan.installmensTotal ?? 0),
+		0,
+	)
+
+	if (count === 0 || remaining <= 0) return null
+
+	return { amount: Math.round((remaining / count) * 100) / 100, count }
 }
 
 type BudgetLike = {
@@ -36,9 +109,11 @@ type BudgetLike = {
 export function getLoanStatus(loan: LoanLike): LoanStatus {
 	if (isLoanPaid(loan)) return 'paid'
 
-	if (loan.dueDate) {
-		if (getDueDateStatus(loan.dueDate).isOverdue) return 'overdue'
-		if (daysUntilDateString(loan.dueDate) <= DUE_SOON_DAYS) return 'dueSoon'
+	const attentionDate = getLoanAttentionDate(loan)
+
+	if (attentionDate) {
+		if (getDueDateStatus(attentionDate).isOverdue) return 'overdue'
+		if (daysUntilDateString(attentionDate) <= DUE_SOON_DAYS) return 'dueSoon'
 	}
 
 	return (loan.installmensTotal ?? 0) > 0 ? 'inProgress' : 'notStarted'
@@ -178,10 +253,11 @@ export function sortEntries<T extends SortableEntry>(
 			? LOAN_STATUSES.indexOf(getLoanStatus(entry))
 			: BUDGET_STATUSES.indexOf(getBudgetStatus(entry))
 
-	const dueTime = (entry: T) =>
-		entry.dueDate
-			? parseDateString(entry.dueDate).getTime()
-			: Number.POSITIVE_INFINITY
+	const dueTime = (entry: T) => {
+		const date = getLoanAttentionDate(entry)
+
+		return date ? parseDateString(date).getTime() : Number.POSITIVE_INFINITY
+	}
 
 	const total = (entry: T) => (isLoan ? entry.totalDebt : entry.totalQuota) ?? 0
 
@@ -202,5 +278,31 @@ export function sortEntries<T extends SortableEntry>(
 			return sorted.sort((a, b) => total(b) - total(a))
 		default:
 			return sorted
+	}
+}
+
+export type LoanScheduleHints = {
+	/** Installment size that finishes by the pay off date. */
+	suggestedAmount: number | null
+	/** The next due date once another installment is added. */
+	nextDueAfter: string | null
+}
+
+/** What the add-installment form tells about the loan's schedule. */
+export function getLoanScheduleHints(loan: LoanLike): LoanScheduleHints | null {
+	if (isLoanPaid(loan) || !loan.scheduleType || loan.scheduleType === 'none') {
+		return null
+	}
+
+	return {
+		suggestedAmount: getSuggestedInstallment(loan)?.amount ?? null,
+		nextDueAfter: nextDueDate(
+			{
+				scheduleType: loan.scheduleType,
+				scheduleValue: loan.scheduleValue ?? null,
+			},
+			loan.dueDate ?? null,
+			{ settlementDate: loan.settlementDate },
+		),
 	}
 }

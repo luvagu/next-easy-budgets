@@ -1,3 +1,5 @@
+import type { ScheduleType } from '@/lib/dates'
+
 export const CARD_BG_COLORS = {
 	white: [
 		'bg-muted dark:bg-muted-foreground/25',
@@ -87,6 +89,9 @@ export type SharedEntryFields = {
 	availableQuota?: number | null
 	dueAmount?: number | null
 	dueDate?: string | null
+	settlementDate?: string | null
+	scheduleType?: ScheduleType
+	scheduleValue?: number | null
 	amount?: number | null
 	bgColor: CardBgColors
 	isArchived?: boolean
@@ -102,6 +107,9 @@ export type LoanEntryFields = {
 	installmensTotal?: number | null
 	dueAmount?: number | null
 	dueDate?: string | null
+	settlementDate?: string | null
+	scheduleType?: ScheduleType
+	scheduleValue?: number | null
 	bgColor: CardBgColors
 	isArchived?: boolean
 	createdAt?: Date
@@ -117,7 +125,6 @@ export type BudgetEntryDetails = {
 	totalQuota: number
 	expensesTotal?: number | null
 	availableQuota?: number | null
-	isArchived?: boolean
 	budgetExpenses: {
 		id: string
 		name: string
@@ -145,6 +152,9 @@ export type LoanEntryDetails = {
 	dueAmount?: number | null
 	isAgainst: boolean
 	dueDate: string | null
+	settlementDate: string | null
+	scheduleType: ScheduleType
+	scheduleValue: number | null
 	isArchived?: boolean
 	loanInstallments: {
 		id: string
@@ -163,6 +173,9 @@ export type UpdateLoanEntry = {
 		totalDebt: number
 		isAgainst: boolean
 		dueDate: string | null
+		settlementDate: string | null
+		scheduleType: ScheduleType
+		scheduleValue: number | null
 	}
 }
 

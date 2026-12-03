@@ -10,11 +10,17 @@ const getGenericEntryTypes = (message: string) => {
 		totalDebt: z.number().positive(message),
 		bgColor: z.enum([...getCardBgColorNames()]),
 		isAgainst: z.boolean(),
-		// Optional calendar date as `YYYY-MM-DD` (see lib/dates.ts).
+		// Optional calendar dates as `YYYY-MM-DD` (see lib/dates.ts).
 		dueDate: z
 			.string()
 			.regex(/^\d{4}-\d{2}-\d{2}$/, message)
 			.nullable(),
+		settlementDate: z
+			.string()
+			.regex(/^\d{4}-\d{2}-\d{2}$/, message)
+			.nullable(),
+		scheduleType: z.enum(['none', 'monthly', 'interval']),
+		scheduleValue: z.number().int().nullable(),
 	})
 }
 
@@ -25,25 +31,81 @@ export const getBudgetEntrySchema = (message = 'Required') =>
 		bgColor: true,
 	})
 
-/** Fields of a loan; used as is when editing (an old due date stays valid). */
-export const getLoanEntrySchema = (message = 'Required') =>
-	getGenericEntryTypes(message).pick({
-		name: true,
-		totalDebt: true,
-		bgColor: true,
-		isAgainst: true,
-		dueDate: true,
-	})
+/**
+ * Fields of a loan; used as is when editing (an old date stays valid).
+ * `dueDate` is the first installment due date of an "every N days" schedule;
+ * for the other schedules the server works the next due date out.
+ */
+export const getLoanEntrySchema = (
+	message = 'Required',
+	dateOrderMessage = 'Next due date cannot be after the pay off date',
+) =>
+	getGenericEntryTypes(message)
+		.pick({
+			name: true,
+			totalDebt: true,
+			bgColor: true,
+			isAgainst: true,
+			dueDate: true,
+			settlementDate: true,
+			scheduleType: true,
+			scheduleValue: true,
+		})
+		.superRefine((loan, ctx) => {
+			const { scheduleType, scheduleValue } = loan
 
-/** Creating a loan additionally rejects a due date in the past. */
+			if (scheduleType === 'monthly') {
+				if (scheduleValue == null || scheduleValue < 1 || scheduleValue > 31) {
+					ctx.addIssue({
+						code: 'custom',
+						message,
+						path: ['scheduleValue'],
+					})
+				}
+			}
+
+			if (scheduleType === 'interval') {
+				if (scheduleValue == null || scheduleValue < 1 || scheduleValue > 365) {
+					ctx.addIssue({
+						code: 'custom',
+						message,
+						path: ['scheduleValue'],
+					})
+				}
+
+				if (
+					loan.dueDate != null &&
+					loan.settlementDate != null &&
+					loan.dueDate > loan.settlementDate
+				) {
+					ctx.addIssue({
+						code: 'custom',
+						message: dateOrderMessage,
+						path: ['dueDate'],
+					})
+				}
+			}
+		})
+
+/** Creating a loan additionally rejects dates in the past. */
 export const getCreateLoanEntrySchema = (
 	message = 'Required',
 	pastDateMessage = 'Due date cannot be in the past',
+	dateOrderMessage?: string,
 ) =>
-	getLoanEntrySchema(message).refine(
-		({ dueDate }) => dueDate == null || dueDate >= todayDateString(),
-		{ message: pastDateMessage, path: ['dueDate'] },
-	)
+	getLoanEntrySchema(message, dateOrderMessage)
+		.refine(
+			({ settlementDate }) =>
+				settlementDate == null || settlementDate >= todayDateString(),
+			{ message: pastDateMessage, path: ['settlementDate'] },
+		)
+		.refine(
+			({ scheduleType, dueDate }) =>
+				scheduleType !== 'interval' ||
+				dueDate == null ||
+				dueDate >= todayDateString(),
+			{ message: pastDateMessage, path: ['dueDate'] },
+		)
 
 export const getEntryItemSchema = (message = 'Required') =>
 	getGenericEntryTypes(message).pick({

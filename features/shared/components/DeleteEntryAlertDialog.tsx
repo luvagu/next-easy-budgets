@@ -19,11 +19,17 @@ import { deleteLoan, deleteInstallment } from '@/features/loans/actions/loans'
 export function DeleteEntryAlertDialog({
 	type,
 	id,
+	name,
+	itemCount,
 	parentId,
 	onDeleted,
 }: {
 	type: DeleteEntry
 	id: string
+	/** Name of the loan / budget, shown in the question. */
+	name: string
+	/** Installments / expenses that go with it, when known. */
+	itemCount?: number
 	parentId?: string
 	/** Called after a successful delete (e.g. to leave the page of the deleted entry). */
 	onDeleted?: () => void
@@ -33,17 +39,22 @@ export function DeleteEntryAlertDialog({
 
 	const isExpenseOrInstallment =
 		type === ENTRY_TYPES.EXPENSE || type === ENTRY_TYPES.INSTALLMENT
-	const entryItemsLabel =
-		type === ENTRY_TYPES.BUDGET ? ENTRY_TYPES.EXPENSE : ENTRY_TYPES.INSTALLMENT
 
+	const entryKey = type === ENTRY_TYPES.BUDGET ? 'budget' : 'loan'
+
+	const titleText = isExpenseOrInstallment
+		? t('alert_delete_title')
+		: t(`alert_delete_${entryKey}_title`, { name })
 	const descriptionText = isExpenseOrInstallment
 		? t('alert_delete_description_item', {
 				type: t(`label_${type}`, { count: 1 }),
 			})
-		: t('alert_delete_description_entry', {
-				type: t(`label_${type}`),
-				items: t(`label_${entryItemsLabel}`, { count: 2 }),
-			})
+		: itemCount != null && itemCount > 0
+			? t(`alert_delete_${entryKey}_description_count`, {
+					name,
+					count: itemCount,
+				})
+			: t(`alert_delete_${entryKey}_description`, { name })
 
 	const onDelete = () => {
 		startDeleteTransition(async () => {
@@ -82,8 +93,10 @@ export function DeleteEntryAlertDialog({
 	return (
 		<AlertDialogContent>
 			<AlertDialogHeader>
-				<AlertDialogTitle>{t('alert_delete_title')}</AlertDialogTitle>
-				<AlertDialogDescription>{descriptionText}</AlertDialogDescription>
+				<AlertDialogTitle className='break-words'>{titleText}</AlertDialogTitle>
+				<AlertDialogDescription className='break-words'>
+					{descriptionText}
+				</AlertDialogDescription>
 			</AlertDialogHeader>
 			<AlertDialogFooter>
 				<AlertDialogCancel>{t('alert_delete_cancel')}</AlertDialogCancel>

@@ -55,7 +55,7 @@ export async function searchLinkTargets(
 				: (await getBudgets(userId)).map(budget => ({
 						id: budget.id,
 						name: budget.name,
-						archived: budget.isArchived,
+						archived: false,
 					}))
 
 		return {

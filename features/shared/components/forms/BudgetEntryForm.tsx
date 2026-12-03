@@ -121,7 +121,6 @@ export function BudgetEntryForm({
 		totalQuota: values.totalQuota ?? 0,
 		expensesTotal: 0,
 		availableQuota: values.totalQuota ?? 0,
-		isArchived: false,
 	}
 
 	return (

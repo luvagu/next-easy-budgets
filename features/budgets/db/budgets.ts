@@ -75,33 +75,6 @@ export async function deleteBudget({
 	return isDeleted
 }
 
-/**
- * Archive or unarchive a budget. Any budget can be archived. `updatedAt` is kept
- * as-is so archiving does not reorder the dashboard cards.
- */
-export async function setBudgetArchived({
-	id,
-	userId,
-	isArchived,
-}: {
-	id: string
-	userId: string
-	isArchived: boolean
-}) {
-	const { rowCount } = await db
-		.update(BudgetsTable)
-		.set({ isArchived, updatedAt: BudgetsTable.updatedAt })
-		.where(and(eq(BudgetsTable.id, id), eq(BudgetsTable.clerkUserId, userId)))
-
-	const isSuccess = rowCount > 0
-
-	if (isSuccess) {
-		revalidateBudgetsCache({ id, userId })
-	}
-
-	return isSuccess
-}
-
 export async function getBudget({
 	id,
 	userId,
@@ -121,7 +94,6 @@ export async function getBudget({
 			totalQuota: true,
 			expensesTotal: true,
 			availableQuota: true,
-			isArchived: true,
 		},
 		where: ({ clerkUserId, id: budgetId }, { and, eq }) =>
 			and(eq(clerkUserId, userId), eq(budgetId, id)),

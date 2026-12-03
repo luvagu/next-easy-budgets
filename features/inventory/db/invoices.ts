@@ -222,6 +222,7 @@ export async function registerSale({
 				bgColor: 'emerald',
 				isAgainst: false,
 				dueDate: toDateString(paymentDueDate),
+				settlementDate: toDateString(paymentDueDate),
 			})
 
 			loanId = newLoan.id

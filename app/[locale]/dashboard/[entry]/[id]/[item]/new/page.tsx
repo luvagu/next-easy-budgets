@@ -78,7 +78,12 @@ export default async function NewEntryItemPage({
 					</div>
 				</header>
 				<EntrySummary type={entry} entryData={entryData} />
-				<EntryItemForm parentId={id} entryItem={item} remaining={remaining} />
+				<EntryItemForm
+					parentId={id}
+					entryItem={item}
+					remaining={remaining}
+					loan={loan}
+				/>
 			</div>
 		</FreshOnNavigation>
 	)

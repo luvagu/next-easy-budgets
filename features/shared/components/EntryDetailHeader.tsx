@@ -27,7 +27,6 @@ import {
 } from '@/constants/types'
 import { CARD_ACCENT_COLORS, getEntryStatus } from '@/lib/entryStatus'
 import { cn, isLoanPaid } from '@/lib/utils'
-import { archiveBudget } from '@/features/budgets/actions/budgets'
 import { archiveLoan } from '@/features/loans/actions/loans'
 import { useAddItem } from './AddItemSheet'
 import { DeleteEntryAlertDialog } from './DeleteEntryAlertDialog'
@@ -36,9 +35,12 @@ import { EntryStatusBadge } from './EntryStatusBadge'
 export function EntryDetailHeader({
 	type,
 	entryData,
+	itemCount,
 }: {
 	type: FormEntryType
 	entryData: SharedEntryFields
+	/** Installments / expenses of the entry, for the delete question. */
+	itemCount?: number
 }) {
 	const t = useTranslations('dashboard')
 	const forms = useTranslations('forms')
@@ -53,8 +55,8 @@ export function EntryDetailHeader({
 	const listHref = isLoan ? '/dashboard/loans' : '/dashboard/budgets'
 	const accent = CARD_ACCENT_COLORS[bgColor] ?? CARD_ACCENT_COLORS.white
 
-	// Same rule as the cards: budgets can always be archived, loans once paid.
-	const canArchive = !isArchived && (!isLoan || isLoanPaid(entryData))
+	// Same rule as the cards: only loans can be archived, once paid.
+	const canArchive = isLoan && !isArchived && isLoanPaid(entryData)
 	const canQuickAdd = !isArchived && !(isLoan && isLoanPaid(entryData))
 
 	const [isArchivePending, startArchiveTransition] = useTransition()
@@ -63,9 +65,7 @@ export function EntryDetailHeader({
 		const nextArchived = !isArchived
 
 		startArchiveTransition(async () => {
-			const response = isLoan
-				? await archiveLoan(id, nextArchived)
-				: await archiveBudget(id, nextArchived)
+			const response = await archiveLoan(id, nextArchived)
 
 			if (response.error) {
 				toast.error(response.message, { description: response.reason })
@@ -139,7 +139,7 @@ export function EntryDetailHeader({
 							</Link>
 						</Button>
 					))}
-				{(canArchive || isArchived) && (
+				{isLoan && (canArchive || isArchived) && (
 					<Button
 						variant='outline'
 						size='sm'
@@ -175,6 +175,8 @@ export function EntryDetailHeader({
 					<DeleteEntryAlertDialog
 						type={type}
 						id={id}
+						name={name}
+						itemCount={itemCount}
 						onDeleted={() => router.push(listHref)}
 					/>
 				</AlertDialog>

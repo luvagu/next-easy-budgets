@@ -29,11 +29,10 @@ import {
 	getLoanEntrySchema,
 } from '@/features/shared/schemas/entries'
 import { useRouter } from '@/i18n/navigation'
-import { todayDateString } from '@/lib/dates'
 import { SegmentedControl } from '../SegmentedControl'
 import { ColorSwatchGroup } from './ColorSwatchGroup'
 import { CurrencyField } from './CurrencyField'
-import { DueDateField } from './DueDateField'
+import { LoanScheduleFields, resolveNextDue } from './LoanScheduleFields'
 import { EntryFormFrame } from './EntryFormFrame'
 import { EntryFormPreview } from './EntryFormPreview'
 import { EntryFormSection } from './EntryFormSection'
@@ -55,8 +54,12 @@ export function LoanEntryForm({
 	const message = t('required')
 
 	const schema = isEdit
-		? getLoanEntrySchema(message)
-		: getCreateLoanEntrySchema(message, t('error_past_date'))
+		? getLoanEntrySchema(message, t('error_due_after_settlement'))
+		: getCreateLoanEntrySchema(
+				message,
+				t('error_past_date'),
+				t('error_due_after_settlement'),
+			)
 
 	const defaults: LoanFormValues = {
 		name: loan?.name ?? '',
@@ -64,6 +67,9 @@ export function LoanEntryForm({
 		bgColor: loan?.bgColor ?? 'sky',
 		isAgainst: loan?.isAgainst ?? false,
 		dueDate: loan?.dueDate ?? null,
+		settlementDate: loan?.settlementDate ?? null,
+		scheduleType: loan?.scheduleType ?? 'none',
+		scheduleValue: loan?.scheduleValue ?? null,
 	}
 
 	const form = useForm<LoanFormValues>({
@@ -108,6 +114,9 @@ export function LoanEntryForm({
 				bgColor: loan.bgColor ?? 'sky',
 				isAgainst: loan.isAgainst ?? false,
 				dueDate: loan.dueDate ?? null,
+				settlementDate: loan.settlementDate ?? null,
+				scheduleType: loan.scheduleType ?? 'none',
+				scheduleValue: loan.scheduleValue ?? null,
 			})
 		}
 	}, [form, loan])
@@ -117,6 +126,7 @@ export function LoanEntryForm({
 	}, [form, isEdit])
 
 	const values = useWatch({ control: form.control })
+	const nextDue = resolveNextDue(values, loan)
 
 	const preview: SharedEntryFields = {
 		id: 'preview',
@@ -124,7 +134,10 @@ export function LoanEntryForm({
 		bgColor: values.bgColor ?? 'sky',
 		totalDebt: values.totalDebt ?? 0,
 		isAgainst: values.isAgainst ?? false,
-		dueDate: values.dueDate ?? null,
+		dueDate: nextDue,
+		settlementDate: values.settlementDate ?? null,
+		scheduleType: values.scheduleType ?? 'none',
+		scheduleValue: values.scheduleValue ?? null,
 		installmensTotal: 0,
 		dueAmount: values.totalDebt ?? 0,
 		isArchived: false,
@@ -229,24 +242,10 @@ export function LoanEntryForm({
 				</EntryFormSection>
 
 				<EntryFormSection title={t('section_schedule')}>
-					<FormField
-						control={form.control}
-						name='dueDate'
-						render={({ field }) => (
-							<FormItem>
-								<FormLabel>{t('label_loan_due_date')}</FormLabel>
-								<FormControl>
-									<DueDateField
-										value={field.value}
-										onChange={field.onChange}
-										onBlur={field.onBlur}
-										min={isEdit ? undefined : todayDateString()}
-									/>
-								</FormControl>
-								<FormDescription>{t('hint_due_date')}</FormDescription>
-								<FormMessage />
-							</FormItem>
-						)}
+					<LoanScheduleFields
+						form={form as never}
+						isEdit={isEdit}
+						nextDue={nextDue}
 					/>
 				</EntryFormSection>
 

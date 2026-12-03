@@ -12,6 +12,7 @@ import { createExpense } from '@/features/budgets/actions/budgets'
 import { createInstallment } from '@/features/loans/actions/loans'
 import { getEntryItemSchema } from '@/features/shared/schemas/entries'
 import { useRouter } from '@/i18n/navigation'
+import type { LoanLike } from '@/lib/entryStatus'
 import { EntryItemFields } from './EntryItemFields'
 import { EntryFormFrame } from './EntryFormFrame'
 import { EntryFormSection } from './EntryFormSection'
@@ -22,9 +23,11 @@ export function EntryItemForm({
 	parentId,
 	entryItem,
 	remaining,
+	loan,
 }: CreateEntryItem & {
 	/** Debt still to pay (loans) or quota still available (budgets). */
 	remaining?: number
+	loan?: LoanLike
 }) {
 	const t = useTranslations('forms')
 	const router = useRouter()
@@ -72,6 +75,7 @@ export function EntryItemForm({
 						form={form}
 						entryItem={entryItem}
 						remaining={remaining}
+						loan={loan}
 					/>
 				</EntryFormSection>
 			</EntryFormFrame>
