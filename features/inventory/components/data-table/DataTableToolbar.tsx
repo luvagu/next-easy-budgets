@@ -31,6 +31,7 @@ interface DataTableToolbarProps<TData extends RowData> {
 	onCategoryChange: (categoryId: string) => void
 	selectedBrand: string
 	onBrandChange: (brand: string) => void
+	searchRef?: React.Ref<HTMLInputElement>
 	search: string
 	onSearchChange: (value: string) => void
 	/** Sort choice for the stacked (narrow) layout, where headers are hidden. */
@@ -46,6 +47,7 @@ export function DataTableToolbar<TData extends RowData>({
 	onCategoryChange,
 	selectedBrand,
 	onBrandChange,
+	searchRef,
 	search,
 	onSearchChange,
 	sortValue,
@@ -84,13 +86,23 @@ export function DataTableToolbar<TData extends RowData>({
 					className='absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground'
 				/>
 				<Input
+					ref={searchRef}
 					type='search'
+					aria-keyshortcuts='/'
 					aria-label={t('label_search_placeholder')}
 					placeholder={t('label_search_placeholder')}
 					value={search}
 					onChange={e => onSearchChange(e.target.value)}
 					className='h-8 pl-8'
 				/>
+				{search === '' && (
+					<kbd
+						aria-hidden
+						className='pointer-events-none absolute top-1/2 right-2 hidden h-5 -translate-y-1/2 items-center rounded border bg-muted px-1.5 font-mono text-xs text-muted-foreground md:inline-flex'
+					>
+						/
+					</kbd>
+				)}
 			</div>
 
 			<div className='flex flex-wrap items-center gap-2'>
