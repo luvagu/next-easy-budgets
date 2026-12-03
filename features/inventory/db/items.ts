@@ -243,8 +243,12 @@ export type ItemFilters = {
 	stock?: StockFilter
 	/** Only these items (the sale basket). */
 	ids?: string[]
-	/** `true` lists only archived items; otherwise archived ones are left out. */
-	archived?: boolean
+	/**
+	 * `true` lists only archived items; otherwise archived ones are left out.
+	 * `'any'` (explicit ids only) matches both, so archived items can be
+	 * restored or deleted by id.
+	 */
+	archived?: boolean | 'any'
 }
 
 /** WHERE clause shared by the list, the tab counts and bulk selections. */
@@ -255,10 +259,10 @@ function buildItemConditions(
 	withStock = true,
 ) {
 	const term = search?.trim() ?? ''
-	const conditions = [
-		eq(InventoryItemsTable.clerkUserId, userId),
-		eq(InventoryItemsTable.isArchived, archived === true),
-	]
+	const conditions = [eq(InventoryItemsTable.clerkUserId, userId)]
+	if (archived !== 'any') {
+		conditions.push(eq(InventoryItemsTable.isArchived, archived === true))
+	}
 
 	if (ids) {
 		// An empty list matches nothing (inArray with [] is invalid SQL)
@@ -311,7 +315,11 @@ export async function getItemsBySelection(
 	const run = async (useUnaccent: boolean) => {
 		const base =
 			'ids' in selection
-				? buildItemConditions(userId, { ids: selection.ids }, useUnaccent)
+				? buildItemConditions(
+						userId,
+						{ ids: selection.ids, archived: 'any' },
+						useUnaccent,
+					)
 				: buildItemConditions(userId, selection.filters, useUnaccent)
 		const excluded = 'ids' in selection ? [] : selection.excludedIds
 		const where =

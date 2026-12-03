@@ -555,7 +555,10 @@ export function InventoryTable({
 			}
 
 			const fresh = result.items
-				.filter(item => item.stockQty > 0 && !cartIdSet.has(item.id))
+				.filter(
+					item =>
+						item.stockQty > 0 && !item.isArchived && !cartIdSet.has(item.id),
+				)
 				.map(item => item.id)
 			const room = Math.max(0, MAX_SALE_ITEMS - cartIds.length)
 			const take = fresh.slice(0, room)

@@ -29,6 +29,9 @@ import { fetchItemMovements } from '../actions/data'
 import { INVOICE_NUM_PREFIX } from '../constants/constants'
 import type { InventoryItemWithCategory } from '../types/inventory'
 
+/** Same ceiling as a Postgres integer column, far above any real count. */
+const MAX_STOCK = 2_000_000_000
+
 type Movement = Extract<
 	Awaited<ReturnType<typeof fetchItemMovements>>,
 	{ ok: true }
@@ -103,7 +106,11 @@ function HistoryBody({
 	}, [load])
 
 	const newQty = Number(count)
-	const isValid = count.trim() !== '' && Number.isInteger(newQty) && newQty >= 0
+	const isValid =
+		count.trim() !== '' &&
+		Number.isInteger(newQty) &&
+		newQty >= 0 &&
+		newQty <= MAX_STOCK
 	const unchanged = isValid && newQty === stock
 
 	const save = () => {
@@ -150,6 +157,7 @@ function HistoryBody({
 						type='number'
 						inputMode='numeric'
 						min={0}
+						max={MAX_STOCK}
 						step={1}
 						value={count}
 						onChange={event => setCount(event.target.value)}
@@ -189,7 +197,7 @@ function HistoryBody({
 							<TableHead className='text-right'>
 								{t('history_col_change')}
 							</TableHead>
-							<TableHead className='text-right'>
+							<TableHead className='hidden text-right sm:table-cell'>
 								{t('history_col_after')}
 							</TableHead>
 						</TableRow>
@@ -264,8 +272,12 @@ function HistoryBody({
 									>
 										{movement.delta > 0 ? '+' : ''}
 										{movement.delta}
+										{/* Narrow screens: the stock after the change sits under the change */}
+										<span className='block text-xs font-normal text-muted-foreground sm:hidden'>
+											{t('history_col_after')}: {movement.stockAfter}
+										</span>
 									</TableCell>
-									<TableCell className='text-right tabular-nums'>
+									<TableCell className='hidden text-right tabular-nums sm:table-cell'>
 										{movement.stockAfter}
 									</TableCell>
 								</TableRow>

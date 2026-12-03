@@ -311,6 +311,7 @@ export function ItemFormDialog({
 													type='number'
 													inputMode='numeric'
 													min={0}
+													max={100000}
 													step={1}
 													placeholder={t('label_reorder_level_placeholder')}
 													value={field.value ?? ''}
