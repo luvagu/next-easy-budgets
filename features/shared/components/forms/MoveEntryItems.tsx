@@ -43,10 +43,9 @@ import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { useEffect, useState } from 'react'
 import { useTranslations } from 'next-intl'
-import { ENTRY_TYPES, MoveEntryItemsForm } from '@/constants/types'
+import { MoveEntryItemsForm } from '@/constants/types'
 import { getMoveItemsSchema } from '@/features/shared/schemas/entries'
 import { moveBudgetExpenses } from '@/features/budgets/actions/budgets'
-import { moveLoanInstallments } from '@/features/loans/actions/loans'
 
 export function MoveEntryItems({
 	open,
@@ -91,12 +90,7 @@ export function MoveEntryItems({
 	})
 
 	const onSubmit = async (values: z.infer<typeof MoveItemsSchema>) => {
-		const action =
-			entryItem === ENTRY_TYPES.EXPENSE
-				? moveBudgetExpenses
-				: moveLoanInstallments
-
-		const response = await action({
+		const response = await moveBudgetExpenses({
 			oldParentId: parentId,
 			unsafeData: values,
 		})

@@ -222,7 +222,8 @@ export type MoveEntryItemsForm = {
 	open: boolean
 	setOpen: (isOpen: boolean) => void
 	parentId: string
-	entryItem: typeof ENTRY_TYPES.EXPENSE | typeof ENTRY_TYPES.INSTALLMENT
+	/** Moving items is a budgets feature (expenses only). */
+	entryItem: typeof ENTRY_TYPES.EXPENSE
 	/** Items ticked when the dialog opens. */
 	checkedItemIds?: string[]
 	entries?: {

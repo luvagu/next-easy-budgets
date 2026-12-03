@@ -5,7 +5,6 @@ import {
 	getLoanEntrySchema,
 	getEntryItemSchema,
 	getEntryItemsSchema,
-	getMoveItemsSchema,
 } from '@/features/shared/schemas/entries'
 import { auth } from '@clerk/nextjs/server'
 import { z } from 'zod'
@@ -18,7 +17,6 @@ import {
 	deleteInstallment as deleteInstallmentDB,
 	deleteInstallments as deleteInstallmentsDB,
 	updateLoanInstallments as updateLoanInstallmentsDB,
-	moveLoanInstallments as moveLoanInstallmentsDB,
 } from '@/features/loans/db/loans'
 import { getTranslations } from 'next-intl/server'
 
@@ -26,7 +24,6 @@ const LoanEntrySchema = getLoanEntrySchema()
 const CreateLoanEntrySchema = getCreateLoanEntrySchema()
 const EntryItemSchema = getEntryItemSchema()
 const UpdateEntryItemsSchema = getEntryItemsSchema()
-const MoveItemsSchema = getMoveItemsSchema({})
 
 export async function createLoan(
 	unsafeData: z.infer<typeof LoanEntrySchema>,
@@ -278,39 +275,5 @@ export async function updateLoanInstallments(
 	return {
 		error: !isSuccess,
 		message: isSuccess ? t('success_saving_loan_installments') : errorMessage,
-	}
-}
-
-export async function moveLoanInstallments({
-	oldParentId,
-	unsafeData,
-}: {
-	oldParentId: string
-	unsafeData: z.infer<typeof MoveItemsSchema>
-}) {
-	const { userId } = await auth()
-	const t = await getTranslations('server_messages')
-
-	const { success, data } = MoveItemsSchema.safeParse(unsafeData)
-
-	const errorMessage = t('error_moving_installments')
-
-	if (!success || userId == null || oldParentId == null) {
-		return {
-			error: true,
-			message: errorMessage,
-		}
-	}
-
-	const isSuccess = await moveLoanInstallmentsDB({
-		oldParentId,
-		newParentId: data.newParentId,
-		installments: data.items.map(item => ({ id: item })),
-		userId,
-	})
-
-	return {
-		error: !isSuccess,
-		message: isSuccess ? t('success_moving_installments') : errorMessage,
 	}
 }
