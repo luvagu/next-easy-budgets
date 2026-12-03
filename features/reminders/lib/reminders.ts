@@ -21,6 +21,8 @@ export type ReminderSettings = {
 }
 
 export type ReminderState = {
+	/** When it last changed on any device (ms): the newer copy wins when syncing. */
+	updatedAt: number
 	/** key to the due date it was dismissed for: a new due date brings it back. */
 	dismissed: Record<string, string>
 	/** key to the day it comes back and the due date it was snoozed for. */
@@ -36,6 +38,7 @@ export const DEFAULT_SETTINGS: ReminderSettings = {
 }
 
 export const EMPTY_STATE: ReminderState = {
+	updatedAt: 0,
 	dismissed: {},
 	snoozed: {},
 	settings: DEFAULT_SETTINGS,
@@ -56,6 +59,10 @@ export type RemindersModel = {
 	overdue: number
 	today: number
 	total: number
+	/** Every dated item of the sources that loaded (key to due date), in or out of the window. */
+	known: Record<string, string>
+	/** Sources that loaded, whether or not the user includes them. */
+	loaded: ReminderSource[]
 	bySource: Record<ReminderSource, { total: number; overdue: number }>
 }
 
@@ -66,6 +73,8 @@ export const EMPTY_MODEL: RemindersModel = {
 	overdue: 0,
 	today: 0,
 	total: 0,
+	known: {},
+	loaded: [],
 	bySource: {
 		loan: { total: 0, overdue: 0 },
 		todo: { total: 0, overdue: 0 },
@@ -82,24 +91,52 @@ export function parseState(raw: string | null): ReminderState {
 	if (raw == null) return EMPTY_STATE
 
 	try {
-		const value = JSON.parse(raw) as Partial<ReminderState> | null
-		const settings: Partial<ReminderSettings> = value?.settings ?? {}
-
-		return {
-			dismissed: isRecord(value?.dismissed) ? value.dismissed : {},
-			snoozed: isRecord(value?.snoozed) ? value.snoozed : {},
-			settings: {
-				windowDays: WINDOW_OPTIONS.includes(settings.windowDays as WindowDays)
-					? (settings.windowDays as WindowDays)
-					: DEFAULT_SETTINGS.windowDays,
-				todos: settings.todos !== false,
-				invoices: settings.invoices !== false,
-				browserNotifications: settings.browserNotifications === true,
-			},
-		}
+		return parseStateValue(JSON.parse(raw))
 	} catch {
 		return EMPTY_STATE
 	}
+}
+
+/** Same, for a value that is already parsed (the one kept in the Clerk profile). */
+export function parseStateValue(input: unknown): ReminderState {
+	if (!isRecord(input)) return EMPTY_STATE
+
+	const value = input as Partial<ReminderState>
+	const settings: Partial<ReminderSettings> = isRecord(value.settings)
+		? value.settings
+		: {}
+
+	return {
+		updatedAt:
+			typeof value.updatedAt === 'number' && Number.isFinite(value.updatedAt)
+				? value.updatedAt
+				: 0,
+		dismissed: isRecord(value.dismissed) ? value.dismissed : {},
+		snoozed: isRecord(value.snoozed) ? value.snoozed : {},
+		settings: {
+			windowDays: WINDOW_OPTIONS.includes(settings.windowDays as WindowDays)
+				? (settings.windowDays as WindowDays)
+				: DEFAULT_SETTINGS.windowDays,
+			todos: settings.todos !== false,
+			invoices: settings.invoices !== false,
+			browserNotifications: settings.browserNotifications === true,
+		},
+	}
+}
+
+/**
+ * Most snoozed / dismissed entries kept. The synced copy lives in the Clerk
+ * profile's 8 KB metadata (shared with other settings), so it stays small.
+ */
+export const MAX_HIDDEN_ENTRIES = 40
+
+/** Keeps the newest entries of a record (insertion order). */
+export function capEntries<T>(record: Record<string, T>) {
+	const entries = Object.entries(record)
+
+	return entries.length <= MAX_HIDDEN_ENTRIES
+		? record
+		: Object.fromEntries(entries.slice(-MAX_HIDDEN_ENTRIES))
 }
 
 function isRecord(value: unknown): value is Record<string, never> {
@@ -125,11 +162,17 @@ export function buildModel(
 
 	const failed: ReminderSource[] = []
 	const items: ClassifiedReminder[] = []
+	const known: Record<string, string> = {}
+	const loaded: ReminderSource[] = []
 	let hiddenCount = 0
 
 	for (const source of REMINDER_SOURCES) {
-		if (!enabled[source]) continue
 		const result = sources[source]
+		if (result.ok) {
+			loaded.push(source)
+			for (const item of result.items) known[item.key] = item.dueDate
+		}
+		if (!enabled[source]) continue
 
 		if (!result.ok) {
 			failed.push(source)
@@ -178,6 +221,8 @@ export function buildModel(
 		overdue: items.filter(item => item.group === 'overdue').length,
 		today: items.filter(item => item.group === 'today').length,
 		total: items.length,
+		known,
+		loaded,
 		bySource,
 	}
 }

@@ -870,7 +870,7 @@
 		"empty_text": "Nothing is overdue or due in the next {days} days.",
 		"error_load": "Could not load {source}.",
 		"settings_title": "Reminder settings",
-		"settings_note": "Saved in this browser only.",
+		"settings_note": "Saved to your account, so they follow you across devices.",
 		"settings_window": "Look ahead",
 		"settings_window_option": "{days} days",
 		"settings_include": "Include",

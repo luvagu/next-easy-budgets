@@ -870,7 +870,7 @@
 		"empty_text": "Nada vencido ni por vencer en los próximos {days} días.",
 		"error_load": "No se pudo cargar {source}.",
 		"settings_title": "Ajustes de recordatorios",
-		"settings_note": "Se guardan solo en este navegador.",
+		"settings_note": "Se guardan en tu cuenta, así te siguen en todos tus dispositivos.",
 		"settings_window": "Anticipación",
 		"settings_window_option": "{days} días",
 		"settings_include": "Incluir",

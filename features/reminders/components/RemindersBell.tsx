@@ -93,6 +93,16 @@ function LoadedBell() {
 		.map(item => item.title)
 		.join(', ')
 
+	// Forget hidden reminders whose item is gone or has a new due date (keeps the
+	// synced copy small)
+	const prune = controls?.prune
+	const known = model?.known
+	const loaded = model?.loaded
+	useEffect(() => {
+		if (!ready || !prune || !known || !loaded) return
+		prune(known, loaded)
+	}, [ready, prune, known, loaded])
+
 	// Once per browser session: a toast for what is overdue or due today (and a
 	// system notification when the user turned that on).
 	useEffect(() => {

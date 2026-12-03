@@ -5,22 +5,27 @@ import {
 	use,
 	useCallback,
 	useContext,
+	useEffect,
 	useMemo,
+	useRef,
 	useState,
 	useSyncExternalStore,
 } from 'react'
+import { useUser } from '@clerk/nextjs'
 import {
 	buildModel,
+	capEntries,
 	EMPTY_MODEL,
 	EMPTY_STATE,
 	parseState,
+	parseStateValue,
 	tomorrowDateString,
 	type ReminderSettings,
 	type ReminderState,
 	type RemindersModel,
 } from '../lib/reminders'
 import { todayDateString } from '@/lib/dates'
-import type { ReminderSources } from '../types'
+import type { ReminderSource, ReminderSources } from '../types'
 
 export type ReminderTab = 'all' | 'loan' | 'todo' | 'invoice'
 
@@ -35,6 +40,8 @@ type Controls = {
 	snooze: (key: string, dueDate: string) => void
 	dismiss: (key: string, dueDate: string) => void
 	undo: (key: string) => void
+	/** Forgets hidden reminders whose item is gone or has a new due date. */
+	prune: (known: Record<string, string>, loaded: ReminderSource[]) => void
 	restoreHidden: () => void
 	updateSettings: (settings: Partial<ReminderSettings>) => void
 }
@@ -60,9 +67,17 @@ function subscribe(callback: () => void) {
 	}
 }
 
+/** How long to wait after the last change before saving it to the profile. */
+const PUSH_DELAY_MS = 1500
+/** Reload the profile (to pick up another device's changes) at most this often. */
+const RELOAD_EVERY_MS = 30_000
+
 /**
- * Snoozed / dismissed reminders and the settings live in this browser only
- * (localStorage, one entry per user), so there is nothing to migrate or sync.
+ * Snoozed / dismissed reminders and the settings. This browser's copy
+ * (localStorage, one entry per user) is what the UI reads, so changes show at
+ * once and work offline. The same state is kept in the Clerk profile's unsafe
+ * metadata (no database change), and the copy changed last wins: a change on
+ * one device reaches the others when they load or come back into view.
  */
 export function RemindersProvider({
 	userId,
@@ -89,25 +104,99 @@ export function RemindersProvider({
 	const [open, setOpen] = useState(false)
 	const [tab, setTab] = useState<ReminderTab>('all')
 
+	const { user, isLoaded } = useUser()
+	const userRef = useRef(user)
+	const pushTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+	const pending = useRef<ReminderState | null>(null)
+	useEffect(() => {
+		userRef.current = user
+	}, [user])
+
+	const schedulePush = useCallback((next: ReminderState) => {
+		pending.current = next
+		clearTimeout(pushTimer.current)
+		pushTimer.current = setTimeout(async () => {
+			const current = userRef.current
+			const value = pending.current
+			if (!current || !value) return
+			pending.current = null
+
+			try {
+				// The profile's metadata is replaced as a whole: keep the other keys
+				await current.update({
+					unsafeMetadata: { ...current.unsafeMetadata, reminders: value },
+				})
+			} catch {
+				// Offline or over the size limit: the local copy is kept and the
+				// next load tries again (it is the newer one)
+			}
+		}, PUSH_DELAY_MS)
+	}, [])
+
+	const store = useCallback(
+		(next: ReminderState) => {
+			window.localStorage.setItem(storageKey, JSON.stringify(next))
+			window.dispatchEvent(new Event(EVENT))
+		},
+		[storageKey],
+	)
+
+	// Reconcile this browser's copy with the profile's: the newer one wins
+	const remote = user?.unsafeMetadata?.reminders
+	useEffect(() => {
+		if (!isLoaded || !user) return
+
+		try {
+			const fromProfile = parseStateValue(remote)
+			const local = parseState(window.localStorage.getItem(storageKey))
+
+			if (fromProfile.updatedAt > local.updatedAt) store(fromProfile)
+			else if (local.updatedAt > fromProfile.updatedAt) schedulePush(local)
+		} catch {
+			// Storage is blocked: nothing to reconcile
+		}
+	}, [isLoaded, user, remote, storageKey, store, schedulePush])
+
+	// Coming back to the tab: fetch the profile again to see other devices' changes
+	useEffect(() => {
+		let last = Date.now()
+		const onVisible = () => {
+			if (document.visibilityState !== 'visible') return
+			if (Date.now() - last < RELOAD_EVERY_MS) return
+			last = Date.now()
+			userRef.current?.reload().catch(() => {})
+		}
+		document.addEventListener('visibilitychange', onVisible)
+
+		return () => document.removeEventListener('visibilitychange', onVisible)
+	}, [])
+
 	const write = useCallback(
 		(change: (current: ReminderState) => ReminderState) => {
 			try {
 				const current = parseState(window.localStorage.getItem(storageKey))
-				const next = change(current)
+				const changed = change(current)
 				// Snoozes that already ended are not worth keeping
 				const today = todayDateString()
-				next.snoozed = Object.fromEntries(
-					Object.entries(next.snoozed).filter(
-						([, value]) => value.until > today,
+				const next: ReminderState = {
+					...changed,
+					updatedAt: Date.now(),
+					dismissed: capEntries(changed.dismissed),
+					snoozed: capEntries(
+						Object.fromEntries(
+							Object.entries(changed.snoozed).filter(
+								([, value]) => value.until > today,
+							),
+						),
 					),
-				)
-				window.localStorage.setItem(storageKey, JSON.stringify(next))
-				window.dispatchEvent(new Event(EVENT))
+				}
+				store(next)
+				schedulePush(next)
 			} catch {
 				// Storage is blocked (private mode): the reminder simply stays
 			}
 		},
-		[storageKey],
+		[storageKey, store, schedulePush],
 	)
 
 	const controls = useMemo<Controls>(
@@ -140,6 +229,38 @@ export function RemindersProvider({
 					snoozed: omitKey(current.snoozed, key),
 					dismissed: omitKey(current.dismissed, key),
 				})),
+			prune: (known, loaded) => {
+				const stale = (key: string, dueDate: string) =>
+					loaded.includes(key.split(':')[0] as ReminderSource) &&
+					known[key] !== dueDate
+				const current = parseState(window.localStorage.getItem(storageKey))
+				// The profile has a newer copy that is about to be adopted: leave it alone
+				const profile = parseStateValue(
+					userRef.current?.unsafeMetadata?.reminders,
+				)
+				if (profile.updatedAt > current.updatedAt) return
+				const isStale = (
+					entries: Record<string, { dueDate: string } | string>,
+				) =>
+					Object.entries(entries).some(([key, value]) =>
+						stale(key, typeof value === 'string' ? value : value.dueDate),
+					)
+				if (!isStale(current.dismissed) && !isStale(current.snoozed)) return
+
+				write(latest => ({
+					...latest,
+					dismissed: Object.fromEntries(
+						Object.entries(latest.dismissed).filter(
+							([key, dueDate]) => !stale(key, dueDate),
+						),
+					),
+					snoozed: Object.fromEntries(
+						Object.entries(latest.snoozed).filter(
+							([key, value]) => !stale(key, value.dueDate),
+						),
+					),
+				}))
+			},
 			restoreHidden: () =>
 				write(current => ({ ...current, snoozed: {}, dismissed: {} })),
 			updateSettings: settings =>
@@ -148,7 +269,7 @@ export function RemindersProvider({
 					settings: { ...current.settings, ...settings },
 				})),
 		}),
-		[state, open, tab, write],
+		[state, open, tab, write, storageKey],
 	)
 
 	const value = useMemo(
