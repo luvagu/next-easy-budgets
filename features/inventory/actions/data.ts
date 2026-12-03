@@ -3,11 +3,14 @@
 import { auth } from '@clerk/nextjs/server'
 import {
 	getItemsByUser,
+	getItemsBySelection,
 	getDistinctBrands,
 	type ItemSortKey,
+	type ItemSelection,
 } from '../db/items'
+import { ItemSelectionSchema } from '../schemas/inventory'
 import { getCategoriesByUser } from '../db/categories'
-import type { StockFilter } from '../lib/stock'
+import { MAX_SALE_ITEMS, type StockFilter } from '../lib/stock'
 
 const SORT_KEYS: readonly ItemSortKey[] = ['name', 'stockQty', 'salePrice']
 
@@ -31,7 +34,7 @@ export async function fetchInventoryData(filters?: {
 			? filters.stock
 			: undefined
 	// Cap the list so a tampered request cannot send an unbounded array
-	const ids = filters?.ids?.slice(0, 200)
+	const ids = filters?.ids?.slice(0, MAX_SALE_ITEMS)
 
 	try {
 		const [{ items, totalCount, stockCounts }, categories, brands] =
@@ -72,7 +75,7 @@ export async function fetchItemsByIds(ids: string[]) {
 	const { userId } = await auth()
 	if (userId == null) return { ok: false as const }
 
-	const safeIds = ids.slice(0, 200)
+	const safeIds = ids.slice(0, MAX_SALE_ITEMS)
 	if (safeIds.length === 0) return { ok: true as const, items: [] }
 
 	try {
@@ -85,6 +88,40 @@ export async function fetchItemsByIds(ids: string[]) {
 	} catch (error) {
 		// eslint-disable-next-line no-console
 		console.error('@@ fetchItemsByIds error:', error)
+
+		return { ok: false as const }
+	}
+}
+
+/** Most rows a CSV export holds (a guard, far above a real inventory). */
+const MAX_EXPORT_ITEMS = 5000
+
+/**
+ * The items of a selection (ids, or everything matching the filters) with
+ * their category, for the CSV export and for adding a selection to the sale.
+ * `tooMany` says the selection was cut at `limit`.
+ */
+export async function fetchSelectedItems(
+	selection: ItemSelection,
+	limit = MAX_EXPORT_ITEMS,
+) {
+	const { userId } = await auth()
+	if (userId == null) return { ok: false as const }
+
+	const parsed = ItemSelectionSchema.safeParse(selection)
+	if (!parsed.success) return { ok: false as const }
+
+	try {
+		const { items, tooMany } = await getItemsBySelection(
+			userId,
+			parsed.data,
+			Math.min(Math.max(1, limit), MAX_EXPORT_ITEMS),
+		)
+
+		return { ok: true as const, items, tooMany }
+	} catch (error) {
+		// eslint-disable-next-line no-console
+		console.error('@@ fetchSelectedItems error:', error)
 
 		return { ok: false as const }
 	}
