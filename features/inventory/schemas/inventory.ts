@@ -1,5 +1,25 @@
 import { z } from 'zod'
 
+// ─── Bulk selection (ids, or everything matching the filters) ────
+
+/** Most items one bulk action may touch. */
+export const MAX_BULK_ITEMS = 1000
+
+const IdSchema = z.string().min(1).max(64)
+
+export const ItemSelectionSchema = z.union([
+	z.object({ ids: z.array(IdSchema).max(MAX_BULK_ITEMS) }),
+	z.object({
+		filters: z.object({
+			categoryId: IdSchema.optional(),
+			brand: z.string().max(200).optional(),
+			search: z.string().max(200).optional(),
+			stock: z.enum(['low', 'out']).optional(),
+		}),
+		excludedIds: z.array(IdSchema).max(MAX_BULK_ITEMS),
+	}),
+])
+
 // ─── Inventory Item (Add / Edit) ────────────────────────────────
 
 type InventoryItemMessages = {

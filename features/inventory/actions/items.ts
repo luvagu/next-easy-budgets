@@ -7,6 +7,8 @@ import {
 	getInventoryItemSchema,
 	getAddStockSchema,
 	getBulkUploadRowSchema,
+	ItemSelectionSchema,
+	MAX_BULK_ITEMS,
 } from '../schemas/inventory'
 import {
 	createItem as createItemDB,
@@ -18,6 +20,8 @@ import {
 	getBrandsWithItemCount,
 	renameBrand as renameBrandDB,
 	deleteBrand as deleteBrandDB,
+	getItemsBySelection,
+	type ItemSelection,
 } from '../db/items'
 import { findOrCreateCategory } from '../db/categories'
 import {
@@ -93,50 +97,69 @@ export async function addOrUpdateItem(
 }
 
 /**
- * Deletes items. Items that have recorded sales are kept (they would break the
- * sales history); `skipped` says how many.
+ * Deletes the selected items (ids, or everything matching the filters). Items
+ * that have recorded sales are kept (they would break the sales history);
+ * `skipped` says how many.
  */
-export async function deleteItems(ids: string[]) {
+export async function deleteItems(selection: ItemSelection) {
 	const { userId } = await auth()
 	const t = await getTranslations('server_messages')
+	const fail = (message: string, tooMany = false) => ({
+		error: true,
+		message,
+		tooMany,
+		deleted: 0,
+		skipped: 0,
+	})
 
-	if (userId == null) {
-		return {
-			error: true,
-			message: t('error_unauthorized'),
-			deleted: 0,
-			skipped: 0,
-		}
-	}
+	if (userId == null) return fail(t('error_unauthorized'))
 
-	const safeIds = z.array(z.string().min(1)).max(200).safeParse(ids)
-	if (!safeIds.success) {
-		return { error: true, message: t('error_generic'), deleted: 0, skipped: 0 }
-	}
+	const parsed = ItemSelectionSchema.safeParse(selection)
+	if (!parsed.success) return fail(t('error_generic'))
 
 	try {
+		const { items, tooMany } = await getItemsBySelection(
+			userId,
+			parsed.data,
+			MAX_BULK_ITEMS,
+		)
+		if (tooMany) return fail(t('error_generic'), true)
+
 		const { deleted, skipped } = await deleteItemsDB({
-			ids: safeIds.data,
+			ids: items.map(item => item.id),
 			userId,
 		})
-		return { error: false, message: t('success_generic'), deleted, skipped }
+		return {
+			error: false,
+			message: t('success_generic'),
+			tooMany: false,
+			deleted,
+			skipped,
+		}
 	} catch {
-		return { error: true, message: t('error_generic'), deleted: 0, skipped: 0 }
+		return fail(t('error_generic'))
 	}
 }
 
-/** Moves items to an existing category of the user. */
-export async function moveItemsToCategory(ids: string[], categoryId: string) {
+/** Moves the selected items to an existing category of the user. */
+export async function moveItemsToCategory(
+	selection: ItemSelection,
+	categoryId: string,
+) {
 	const { userId } = await auth()
 	const t = await getTranslations('server_messages')
+	const fail = (message: string, tooMany = false) => ({
+		error: true,
+		message,
+		tooMany,
+		moved: 0,
+	})
 
-	if (userId == null) {
-		return { error: true, message: t('error_unauthorized'), moved: 0 }
-	}
+	if (userId == null) return fail(t('error_unauthorized'))
 
-	const safeIds = z.array(z.string().min(1)).max(200).safeParse(ids)
-	if (!safeIds.success || categoryId.length === 0) {
-		return { error: true, message: t('error_generic'), moved: 0 }
+	const parsed = ItemSelectionSchema.safeParse(selection)
+	if (!parsed.success || categoryId.length === 0) {
+		return fail(t('error_generic'))
 	}
 
 	try {
@@ -150,21 +173,31 @@ export async function moveItemsToCategory(ids: string[], categoryId: string) {
 					eq(InventoryCategoriesTable.clerkUserId, userId),
 				),
 			)
-		if (!category) {
-			return { error: true, message: t('error_generic'), moved: 0 }
-		}
+		if (!category) return fail(t('error_generic'))
+
+		const { items, tooMany } = await getItemsBySelection(
+			userId,
+			parsed.data,
+			MAX_BULK_ITEMS,
+		)
+		if (tooMany) return fail(t('error_generic'), true)
 
 		const moved = await moveItemsToCategoryDB({
-			ids: safeIds.data,
+			ids: items.map(item => item.id),
 			categoryId,
 			userId,
 		})
 		revalidateCategoriesCache({ userId })
 
-		return { error: false, message: t('success_generic'), moved }
+		return {
+			error: false,
+			message: t('success_generic'),
+			tooMany: false,
+			moved,
+		}
 	} catch {
 		// e.g. an item with the same name and brand already exists there
-		return { error: true, message: t('error_generic'), moved: 0 }
+		return fail(t('error_generic'))
 	}
 }
 

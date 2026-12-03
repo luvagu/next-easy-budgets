@@ -47,11 +47,19 @@ import { BulkUploadDialog } from './BulkUploadDialog'
 import { ReplacementCostCalculator } from './ReplacementCostCalculator'
 import { SalesHistoryDialog } from './SalesHistoryDialog'
 import { ManageTaxonomyDialog } from './ManageTaxonomyDialog'
-import { fetchInventoryData, fetchItemsByIds } from '../actions/data'
+import {
+	fetchInventoryData,
+	fetchItemsByIds,
+	fetchSelectedItems,
+} from '../actions/data'
 import { deleteItems, moveItemsToCategory } from '../actions/items'
 import { downloadCsv, itemsToCsv } from '../lib/exportCsv'
+import { foldText } from '../lib/text'
+import { useItemSelection } from '../lib/useItemSelection'
 import { useUsd } from '../lib/useUsd'
-import type { StockCounts } from '../lib/stock'
+import { MAX_SALE_ITEMS, type StockCounts } from '../lib/stock'
+import { MAX_BULK_ITEMS } from '../schemas/inventory'
+import type { ItemFilters, ItemSelection } from '../db/items'
 import type {
 	DashboardStats,
 	InventoryCategory,
@@ -326,23 +334,28 @@ export function InventoryTable({
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [cartKey, cartHydrated, refreshKey, cartRefresh])
 
-	// Bulk selection (rows of the current page)
-	const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
-	const clearSelection = () => setSelectedIds(new Set())
+	// Bulk selection: survives page and sort changes; filters reset it
+	const isSaleTab = tab === 'sale'
+	const selection = useItemSelection(totalCount)
 
-	// Selection belongs to the rows on screen: drop it when they change
+	// The "In sale" tab filters locally, so its search applies as you type
+	const selectionScope = isSaleTab ? searchInput : debouncedSearch
 	useEffect(() => {
-		// eslint-disable-next-line react-hooks/set-state-in-effect
-		setSelectedIds(new Set())
-	}, [
-		tab,
-		selectedCategory,
-		selectedBrand,
-		debouncedSearch,
-		sorting,
-		pagination.pageIndex,
-		pagination.pageSize,
-	])
+		selection.clear()
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [tab, selectedCategory, selectedBrand, selectionScope])
+
+	// The filters a server-side "everything matching" selection is built from
+	const selectionFilters = useMemo<ItemFilters>(
+		() => ({
+			categoryId: selectedCategory !== 'all' ? selectedCategory : undefined,
+			brand: selectedBrand !== 'all' ? selectedBrand : undefined,
+			search: debouncedSearch || undefined,
+			stock: tab === 'low' || tab === 'out' ? tab : undefined,
+		}),
+		[selectedCategory, selectedBrand, debouncedSearch, tab],
+	)
+	const [isBulkBusy, startBulk] = useTransition()
 
 	// Reset page when a filter changes
 	const resetPage = () => setPagination(prev => ({ ...prev, pageIndex: 0 }))
@@ -414,19 +427,24 @@ export function InventoryTable({
 	}
 
 	// Delete (single or bulk) always asks first
-	const [deleteTargets, setDeleteTargets] = useState<
-		InventoryItemWithCategory[] | null
-	>(null)
+	const [deleteTarget, setDeleteTarget] = useState<{
+		selection: ItemSelection
+		names: string[]
+		count: number
+	} | null>(null)
 	const [isDeleting, startDelete] = useTransition()
 
 	const confirmDelete = () => {
-		if (!deleteTargets) return
-		const ids = deleteTargets.map(item => item.id)
+		if (!deleteTarget) return
 
 		startDelete(async () => {
-			const result = await deleteItems(ids).catch(() => null)
-			setDeleteTargets(null)
+			const result = await deleteItems(deleteTarget.selection).catch(() => null)
+			setDeleteTarget(null)
 
+			if (result?.tooMany) {
+				toast.error(t('toast_selection_too_many', { max: MAX_BULK_ITEMS }))
+				return
+			}
 			if (!result || result.error) {
 				toast.error(result?.message ?? t('label_load_error'))
 				return
@@ -437,63 +455,149 @@ export function InventoryTable({
 			if (result.skipped > 0) {
 				toast.warning(t('toast_items_skipped', { count: result.skipped }))
 			}
-			clearSelection()
+			selection.clear()
 			refetch()
 			onStatsRefresh()
 		})
 	}
 
-	// Bulk actions
-	const selectedItems = items.filter(item => selectedIds.has(item.id))
-
-	const handleBulkAddToSale = () => {
-		const addable = selectedItems.filter(item => item.stockQty > 0)
-		setCartIds(prev => [
-			...prev,
-			...addable.map(item => item.id).filter(id => !prev.includes(id)),
-		])
-		toast.success(t('toast_items_added_to_sale', { count: addable.length }))
-		clearSelection()
+	// Bulk actions (they work on the whole selection, not only this page)
+	const handleBulkDelete = () => {
+		const names = displayItems
+			.filter(item => selection.isSelected(item.id))
+			.map(item => item.name)
+		setDeleteTarget({
+			selection: selection.toSelection(selectionFilters),
+			// Names are listed only when every selected item is on screen
+			names: names.length === selection.count ? names : [],
+			count: selection.count,
+		})
 	}
+
+	const handleBulkAddToSale = () =>
+		startBulk(async () => {
+			const result = await fetchSelectedItems(
+				selection.toSelection(selectionFilters),
+				MAX_SALE_ITEMS,
+			).catch(() => null)
+			if (!result?.ok) {
+				toast.error(t('label_load_error'))
+				return
+			}
+
+			const fresh = result.items
+				.filter(item => item.stockQty > 0 && !cartIdSet.has(item.id))
+				.map(item => item.id)
+			const room = Math.max(0, MAX_SALE_ITEMS - cartIds.length)
+			const take = fresh.slice(0, room)
+
+			setCartIds(prev => [...prev, ...take.filter(id => !prev.includes(id))])
+			toast.success(t('toast_items_added_to_sale', { count: take.length }))
+			if (take.length < fresh.length || result.tooMany) {
+				toast.warning(t('toast_sale_basket_limit', { max: MAX_SALE_ITEMS }))
+			}
+			selection.clear()
+		})
 
 	const handleBulkMove = async (categoryId: string) => {
 		const result = await moveItemsToCategory(
-			selectedItems.map(item => item.id),
+			selection.toSelection(selectionFilters),
 			categoryId,
 		).catch(() => null)
 
+		if (result?.tooMany) {
+			toast.error(t('toast_selection_too_many', { max: MAX_BULK_ITEMS }))
+			return
+		}
 		if (!result || result.error) {
 			toast.error(result?.message ?? t('label_load_error'))
 			return
 		}
 		toast.success(t('toast_items_moved', { count: result.moved }))
-		clearSelection()
+		selection.clear()
 		refetch()
 	}
 
-	const handleBulkExport = () => {
-		const csv = itemsToCsv(selectedItems, {
-			name: t('col_item'),
-			brand: t('label_brand'),
-			category: t('label_category'),
-			unit: t('col_unit'),
-			cost: t('col_cost'),
-			stock: t('col_stock'),
-			price: t('label_sale_price'),
-			margin: t('col_margin'),
-		})
-		downloadCsv('inventory.csv', csv)
-		toast.success(t('toast_items_exported', { count: selectedItems.length }))
-	}
+	const exportItems = (selectionToExport: ItemSelection, clear: boolean) =>
+		startBulk(async () => {
+			const result = await fetchSelectedItems(selectionToExport).catch(
+				() => null,
+			)
+			if (!result?.ok) {
+				toast.error(t('label_load_error'))
+				return
+			}
 
-	// The "In sale" tab lists the basket itself (no server paging)
-	const isSaleTab = tab === 'sale'
-	const displayItems = isSaleTab ? cartItems : items
+			const csv = itemsToCsv(result.items, {
+				name: t('col_item'),
+				brand: t('label_brand'),
+				category: t('label_category'),
+				unit: t('col_unit'),
+				cost: t('col_cost'),
+				stock: t('col_stock'),
+				price: t('label_sale_price'),
+				margin: t('col_margin'),
+			})
+			downloadCsv('inventory.csv', csv)
+			toast.success(t('toast_items_exported', { count: result.items.length }))
+			if (clear) selection.clear()
+		})
+
+	const handleBulkExport = () =>
+		exportItems(selection.toSelection(selectionFilters), true)
+
+	const handleExportAll = () =>
+		exportItems({ filters: {}, excludedIds: [] }, false)
+
+	// The "In sale" tab lists the basket, filtered and sorted here (it has no
+	// server paging); the other tabs show the server's page
+	const saleItems = useMemo(() => {
+		if (!isSaleTab) return EMPTY_ITEMS
+		const term = foldText(searchInput.trim())
+		const filtered = cartItems.filter(
+			item =>
+				(selectedCategory === 'all' || item.categoryId === selectedCategory) &&
+				(selectedBrand === 'all' || item.brand === selectedBrand) &&
+				(term === '' ||
+					foldText(item.name).includes(term) ||
+					foldText(item.brand ?? '').includes(term)),
+		)
+		const sort = sorting[0]
+		if (!sort) return filtered
+
+		const dir = sort.desc ? -1 : 1
+		const key = (item: InventoryItemWithCategory) =>
+			sort.id === 'name'
+				? item.name.toLowerCase()
+				: sort.id === 'stockQty'
+					? item.stockQty
+					: item.baseSalePriceUsd
+
+		return [...filtered].sort((a, b) => {
+			const x = key(a)
+			const y = key(b)
+			return (
+				dir *
+				(typeof x === 'string' && typeof y === 'string'
+					? x.localeCompare(y)
+					: Number(x) - Number(y))
+			)
+		})
+	}, [
+		isSaleTab,
+		cartItems,
+		searchInput,
+		selectedCategory,
+		selectedBrand,
+		sorting,
+	])
+	const displayItems = isSaleTab ? saleItems : items
 
 	const pageSelection =
-		displayItems.length > 0 && displayItems.every(i => selectedIds.has(i.id))
+		displayItems.length > 0 &&
+		displayItems.every(i => selection.isSelected(i.id))
 			? 'all'
-			: displayItems.some(i => selectedIds.has(i.id))
+			: displayItems.some(i => selection.isSelected(i.id))
 				? 'some'
 				: 'none'
 
@@ -502,27 +606,27 @@ export function InventoryTable({
 			getColumns({
 				onEdit: handleEdit,
 				onAddStock: handleAddStock,
-				onDelete: item => setDeleteTargets([item]),
+				onDelete: item =>
+					setDeleteTarget({
+						selection: { ids: [item.id] },
+						names: [item.name],
+						count: 1,
+					}),
 				onAddToCart: handleToggleCart,
 				cartIds: cartIdSet,
-				selectedIds,
-				onToggleSelect: (id, selected) =>
-					setSelectedIds(prev => {
-						const next = new Set(prev)
-						if (selected) next.add(id)
-						else next.delete(id)
-						return next
-					}),
+				isSelected: selection.isSelected,
+				onToggleSelect: selection.setOne,
 				pageSelection,
 				onTogglePage: selected =>
-					setSelectedIds(
-						selected ? new Set(displayItems.map(i => i.id)) : new Set(),
+					selection.setMany(
+						displayItems.map(i => i.id),
+						selected,
 					),
 				formatMoney,
 				t,
 			}),
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[cartIdSet, selectedIds, pageSelection, displayItems, formatMoney, t],
+		[cartIdSet, selection, pageSelection, displayItems, formatMoney, t],
 	)
 
 	const table = useTable({
@@ -555,13 +659,37 @@ export function InventoryTable({
 	const cartTotal = cartItems.reduce((sum, r) => sum + r.baseSalePriceUsd, 0)
 
 	const isFiltered =
-		debouncedSearch !== '' ||
+		(isSaleTab ? searchInput.trim() : debouncedSearch) !== '' ||
 		selectedCategory !== 'all' ||
 		selectedBrand !== 'all'
 	const showAttention =
 		tab === 'all' && !isFiltered && (stockCounts.low > 0 || stockCounts.out > 0)
 	const showSkeleton = isLoading && !isSaleTab
+	const filtersHideSale = isSaleTab && saleItems.length < cartItems.length
 	const tableRef = useRef<HTMLDivElement>(null)
+
+	// "/" jumps to the search box (unless the user is typing somewhere)
+	const searchRef = useRef<HTMLInputElement>(null)
+	useEffect(() => {
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) {
+				return
+			}
+			const target = event.target
+			if (
+				target instanceof Element &&
+				target.closest(
+					'input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="dialog"], [role="alertdialog"]',
+				)
+			) {
+				return
+			}
+			event.preventDefault()
+			searchRef.current?.focus()
+		}
+		document.addEventListener('keydown', onKeyDown)
+		return () => document.removeEventListener('keydown', onKeyDown)
+	}, [])
 
 	return (
 		<div
@@ -584,6 +712,8 @@ export function InventoryTable({
 				}}
 				onBulkUpload={() => setBulkUploadOpen(true)}
 				onSalesHistory={() => setHistoryOpen(true)}
+				onExportAll={handleExportAll}
+				isExporting={isBulkBusy}
 				onTaxonomy={() => setTaxonomyOpen(true)}
 			/>
 
@@ -666,6 +796,7 @@ export function InventoryTable({
 					onCategoryChange={handleCategoryChange}
 					selectedBrand={selectedBrand}
 					onBrandChange={handleBrandChange}
+					searchRef={searchRef}
 					search={searchInput}
 					onSearchChange={setSearchInput}
 					sortValue={sortValueOf(sorting)}
@@ -675,15 +806,39 @@ export function InventoryTable({
 					}}
 				/>
 
-				{selectedIds.size > 0 && (
+				{isSaleTab && filtersHideSale && (
+					<p role='status' className='text-sm text-muted-foreground'>
+						{t('label_sale_filtered_note', {
+							shown: saleItems.length,
+							total: cartItems.length,
+						})}
+					</p>
+				)}
+
+				{selection.count > 0 && (
 					<BulkBar
-						count={selectedIds.size}
+						count={selection.count}
+						allMatching={selection.allMatching}
+						offer={
+							!isSaleTab &&
+							!selection.allMatching &&
+							pageSelection === 'all' &&
+							totalCount > displayItems.length &&
+							totalCount <= MAX_BULK_ITEMS
+								? {
+										pageCount: displayItems.length,
+										total: totalCount,
+										onSelectAll: selection.selectAllMatching,
+									}
+								: undefined
+						}
+						isBusy={isBulkBusy}
 						categories={categories}
 						onAddToSale={handleBulkAddToSale}
 						onMoveToCategory={handleBulkMove}
 						onExport={handleBulkExport}
-						onDelete={() => setDeleteTargets(selectedItems)}
-						onClear={clearSelection}
+						onDelete={handleBulkDelete}
+						onClear={selection.clear}
 					/>
 				)}
 
@@ -699,10 +854,9 @@ export function InventoryTable({
 									: false
 						}
 						onCheckedChange={checked =>
-							setSelectedIds(
-								checked === true
-									? new Set(displayItems.map(i => i.id))
-									: new Set(),
+							selection.setMany(
+								displayItems.map(i => i.id),
+								checked === true,
 							)
 						}
 					/>
@@ -809,7 +963,7 @@ export function InventoryTable({
 									<TableRow
 										key={row.id}
 										data-state={
-											selectedIds.has(row.id) ? 'selected' : undefined
+											selection.isSelected(row.id) ? 'selected' : undefined
 										}
 										className='@max-2xl:grid @max-2xl:grid-cols-[auto_1fr_auto_auto] @max-2xl:items-center @max-2xl:gap-x-2 @max-2xl:px-3 @max-2xl:py-3'
 									>
@@ -873,11 +1027,11 @@ export function InventoryTable({
 			/>
 
 			<DeleteItemsDialog
-				names={deleteTargets?.map(item => item.name) ?? null}
-				count={deleteTargets?.length ?? 0}
+				names={deleteTarget?.names ?? null}
+				count={deleteTarget?.count ?? 0}
 				isPending={isDeleting}
 				onConfirm={confirmDelete}
-				onCancel={() => setDeleteTargets(null)}
+				onCancel={() => setDeleteTarget(null)}
 			/>
 
 			<BulkUploadDialog

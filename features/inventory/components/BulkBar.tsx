@@ -22,6 +22,9 @@ import type { InventoryCategory } from '../types/inventory'
 /** Actions for the rows ticked in the table (current page). */
 export function BulkBar({
 	count,
+	allMatching,
+	offer,
+	isBusy,
 	categories,
 	onAddToSale,
 	onMoveToCategory,
@@ -30,6 +33,11 @@ export function BulkBar({
 	onClear,
 }: {
 	count: number
+	/** Everything matching the filters is selected, not only the ticked rows. */
+	allMatching: boolean
+	/** Shown when the whole page is ticked and more rows match the filters. */
+	offer?: { pageCount: number; total: number; onSelectAll: () => void }
+	isBusy: boolean
 	categories: InventoryCategory[]
 	onAddToSale: () => void
 	onMoveToCategory: (categoryId: string) => void
@@ -48,13 +56,36 @@ export function BulkBar({
 			<p role='status' className='mr-1 text-sm font-medium tabular-nums'>
 				{t('label_bulk_selected', { count })}
 			</p>
-			<Button size='sm' variant='outline' onClick={onAddToSale}>
+			{offer && (
+				<p className='flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground'>
+					{t('label_page_selected', { count: offer.pageCount })}
+					<Button
+						size='sm'
+						variant='link'
+						className='h-auto p-0'
+						onClick={offer.onSelectAll}
+					>
+						{t('label_select_all_matching', { count: offer.total })}
+					</Button>
+				</p>
+			)}
+			{allMatching && (
+				<p className='text-sm text-muted-foreground'>
+					{t('label_all_matching_selected')}
+				</p>
+			)}
+			<Button
+				size='sm'
+				variant='outline'
+				disabled={isBusy}
+				onClick={onAddToSale}
+			>
 				<ShoppingCartIcon className='size-3.5' aria-hidden />
 				{t('label_bulk_add_to_sale')}
 			</Button>
 			<DropdownMenu>
 				<DropdownMenuTrigger asChild>
-					<Button size='sm' variant='outline'>
+					<Button size='sm' variant='outline' disabled={isBusy}>
 						<TagIcon className='size-3.5' aria-hidden />
 						{t('label_bulk_change_category')}
 					</Button>
@@ -72,13 +103,14 @@ export function BulkBar({
 					))}
 				</DropdownMenuContent>
 			</DropdownMenu>
-			<Button size='sm' variant='outline' onClick={onExport}>
+			<Button size='sm' variant='outline' disabled={isBusy} onClick={onExport}>
 				<DownloadIcon className='size-3.5' aria-hidden />
 				{t('label_bulk_export')}
 			</Button>
 			<Button
 				size='sm'
 				variant='outline'
+				disabled={isBusy}
 				className='text-destructive hover:text-destructive'
 				onClick={onDelete}
 			>
