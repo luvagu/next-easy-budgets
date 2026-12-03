@@ -11,12 +11,18 @@ import {
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
-import { useLocale, useNow, useTranslations } from 'next-intl'
+import { useFormatter, useLocale, useNow, useTranslations } from 'next-intl'
 import {
 	AudioLinesIcon,
+	CalendarIcon,
 	CheckIcon,
+	ChevronDownIcon,
+	ChevronUpIcon,
 	CircleCheckBigIcon,
+	FlagIcon,
 	ListChecksIcon,
+	NotebookPenIcon,
+	StickyNoteIcon,
 	PencilIcon,
 	PlusIcon,
 	SearchIcon,
@@ -63,32 +69,32 @@ import {
 import { SegmentedControl } from '@/features/shared/components/SegmentedControl'
 import { getAddTodoSchema } from '@/features/shared/schemas/entries'
 import { normalizeSearch } from '@/lib/entryStatus'
+import { parseDateString } from '@/lib/dates'
+import { cn } from '@/lib/utils'
+import { TodoDetailsSheet } from './TodoDetailsSheet'
+import { getDueStatus, PRIORITY_RANK, type DueStatus } from '../lib/due'
+import type { Todo, TodoDetails } from '../lib/types'
 import {
 	clearCompletedTodos,
 	createTodo,
 	deleteTodos,
+	moveTodo,
 	restoreTodos,
 	setTodosCompleted,
 	updateTodo,
 	type TodoSnapshot,
 } from '@/features/todos/actions/todos'
 
-type Todo = {
-	id: string
-	name: string
-	completed: boolean
-	createdAt: Date
-	updatedAt: Date
-}
-
 type Filter = 'all' | 'open' | 'done'
-type Sort = 'newest' | 'oldest' | 'az'
+type Sort = 'manual' | 'newest' | 'oldest' | 'az' | 'due' | 'priority'
 
 type OptimisticAction =
 	| { type: 'add'; todo: Todo }
 	| { type: 'complete'; ids: string[]; completed: boolean }
 	| { type: 'remove'; ids: string[] }
 	| { type: 'rename'; id: string; name: string }
+	| { type: 'details'; id: string; details: TodoDetails }
+	| { type: 'move'; id: string; direction: 'up' | 'down' }
 
 function reduceTodos(todos: Todo[], action: OptimisticAction): Todo[] {
 	switch (action.type) {
@@ -106,8 +112,41 @@ function reduceTodos(todos: Todo[], action: OptimisticAction): Todo[] {
 			return todos.map(todo =>
 				todo.id === action.id ? { ...todo, name: action.name } : todo,
 			)
+		case 'details':
+			return todos.map(todo =>
+				todo.id === action.id ? { ...todo, ...action.details } : todo,
+			)
+		case 'move': {
+			// Same rewrite the server does: swap with the neighbour, renumber
+			const ids = [...todos].sort(byManualOrder).map(todo => todo.id)
+			const from = ids.indexOf(action.id)
+			const to = action.direction === 'up' ? from - 1 : from + 1
+			if (from < 0 || to < 0 || to >= ids.length) return todos
+			;[ids[from], ids[to]] = [ids[to], ids[from]]
+
+			return todos.map(todo => ({ ...todo, position: ids.indexOf(todo.id) }))
+		}
 	}
 }
+
+/** Manual order: lowest position first, ties newest first. */
+function byManualOrder(a: Todo, b: Todo) {
+	return (
+		a.position - b.position ||
+		b.createdAt.getTime() - a.createdAt.getTime() ||
+		a.id.localeCompare(b.id)
+	)
+}
+
+type GroupKey = 'overdue' | 'today' | 'upcoming' | 'no_date' | 'done'
+
+const GROUP_LABELS = {
+	overdue: 'group_overdue',
+	today: 'group_today',
+	upcoming: 'group_upcoming',
+	no_date: 'group_no_date',
+	done: 'group_done',
+} as const satisfies Record<GroupKey, string>
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 const MIN_NAME_LENGTH = 3
@@ -116,6 +155,7 @@ export function TodosClient({ todosLis }: { todosLis: Todo[] }) {
 	const t = useTranslations('todos')
 	const locale = useLocale()
 	const now = useNow()
+	const format = useFormatter()
 
 	// Optimistic list: changes show at once and are replaced by the server's
 	// list when the action finishes (or roll back if it fails)
@@ -128,9 +168,10 @@ export function TodosClient({ todosLis }: { todosLis: Todo[] }) {
 
 	const [filter, setFilter] = useState<Filter>('all')
 	const [search, setSearch] = useState('')
-	const [sort, setSort] = useState<Sort>('newest')
+	const [sort, setSort] = useState<Sort>('manual')
 	const [editingId, setEditingId] = useState<string | null>(null)
 	const [draft, setDraft] = useState('')
+	const [detailsTodo, setDetailsTodo] = useState<Todo | null>(null)
 	const [selectMode, setSelectMode] = useState(false)
 	const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
 
@@ -164,6 +205,11 @@ export function TodosClient({ todosLis }: { todosLis: Todo[] }) {
 					id: `tmp-${tempCounter.current}`,
 					name,
 					completed: false,
+					dueDate: null,
+					priority: 'medium',
+					notes: null,
+					completedAt: null,
+					position: Math.min(0, ...todos.map(todo => todo.position)) - 1,
 					createdAt: stamp,
 					updatedAt: stamp,
 				},
@@ -196,6 +242,32 @@ export function TodosClient({ todosLis }: { todosLis: Todo[] }) {
 		startTransition(async () => {
 			applyOptimistic({ type: 'rename', id: todo.id, name: next })
 			const { error, message } = await updateTodo(todo.id, { name: next })
+
+			if (error) toast.error(message)
+		})
+	}
+
+	function saveDetails(todo: Todo, details: TodoDetails) {
+		startTransition(async () => {
+			applyOptimistic({ type: 'details', id: todo.id, details })
+			const { error, message } = await updateTodo(todo.id, details)
+
+			if (error) toast.error(message)
+		})
+	}
+
+	// After a move the row is re-inserted: keep keyboard focus on its button
+	const [focusMove, setFocusMove] = useState<{
+		id: string
+		direction: 'up' | 'down'
+	} | null>(null)
+
+	function move(todo: Todo, direction: 'up' | 'down') {
+		setFocusMove({ id: todo.id, direction })
+
+		startTransition(async () => {
+			applyOptimistic({ type: 'move', id: todo.id, direction })
+			const { error, message } = await moveTodo(todo.id, direction)
 
 			if (error) toast.error(message)
 		})
@@ -301,10 +373,28 @@ export function TodosClient({ todosLis }: { todosLis: Todo[] }) {
 		)
 
 		return rows.sort((a, b) => {
+			if (sort === 'manual') return byManualOrder(a, b)
 			if (sort === 'az') {
 				return (
 					a.name.localeCompare(b.name, locale, { sensitivity: 'base' }) ||
 					a.id.localeCompare(b.id)
+				)
+			}
+			if (sort === 'due') {
+				// Soonest first; tasks without a date last
+				if (a.dueDate !== b.dueDate) {
+					if (a.dueDate == null) return 1
+					if (b.dueDate == null) return -1
+
+					return a.dueDate.localeCompare(b.dueDate)
+				}
+
+				return byManualOrder(a, b)
+			}
+			if (sort === 'priority') {
+				return (
+					PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] ||
+					byManualOrder(a, b)
 				)
 			}
 			const diff = a.createdAt.getTime() - b.createdAt.getTime()
@@ -317,7 +407,8 @@ export function TodosClient({ todosLis }: { todosLis: Todo[] }) {
 	const totalDone = todos.length - totalOpen
 	const doneThisWeek = todos.filter(
 		todo =>
-			todo.completed && now.getTime() - todo.updatedAt.getTime() <= WEEK_MS,
+			todo.completed &&
+			now.getTime() - (todo.completedAt ?? todo.updatedAt).getTime() <= WEEK_MS,
 	).length
 	const percentDone = todos.length > 0 ? (totalDone / todos.length) * 100 : 0
 
@@ -336,6 +427,23 @@ export function TodosClient({ todosLis }: { todosLis: Todo[] }) {
 			lastEditedId.current = null
 		}
 	}, [editingId])
+
+	// Keyboard focus follows a moved row (its buttons are re-created in place)
+	useEffect(() => {
+		if (!focusMove) return
+		const target =
+			document.getElementById(`move-${focusMove.direction}-${focusMove.id}`) ??
+			document.getElementById(`details-${focusMove.id}`)
+		if (target instanceof HTMLButtonElement && !target.disabled) {
+			target.focus()
+		} else {
+			document
+				.getElementById(
+					`move-${focusMove.direction === 'up' ? 'down' : 'up'}-${focusMove.id}`,
+				)
+				?.focus()
+		}
+	}, [focusMove, todos])
 
 	// ─── Voice input (unchanged behaviour) ──────────────────────
 
@@ -403,6 +511,269 @@ export function TodosClient({ todosLis }: { todosLis: Todo[] }) {
 			}
 		}
 	}
+
+	// ─── Rows ───────────────────────────────────────────────────
+
+	// Reordering only makes sense on the full list in manual order
+	const canReorder =
+		sort === 'manual' && filter === 'all' && query === '' && !selectMode
+
+	function dueLabel(todo: Todo, status: DueStatus) {
+		const date = format.dateTime(parseDateString(todo.dueDate ?? ''), {
+			month: 'short',
+			day: 'numeric',
+		})
+
+		if (status === 'overdue') return t('due_overdue', { date })
+		if (status === 'today') return t('due_today')
+		if (status === 'tomorrow') return t('due_tomorrow')
+
+		return t('due_on', { date })
+	}
+
+	function renderTodo(todo: Todo, index: number) {
+		const pending = todo.id.startsWith('tmp-')
+		const isEditing = editingId === todo.id
+		const nameId = `todo-name-${todo.id}`
+		const dueStatus = getDueStatus(todo.dueDate, todo.completed)
+		const hasMeta =
+			todo.priority !== 'medium' || todo.dueDate != null || !!todo.notes
+
+		return (
+			<li key={todo.id}>
+				<Item
+					variant='outline'
+					size='sm'
+					data-done={todo.completed}
+					data-selected={selectedIds.has(todo.id)}
+					className='min-h-11 flex-nowrap bg-card data-[done=true]:border-sky-600 data-[done=true]:bg-sky-50 data-[selected=true]:ring-2 data-[selected=true]:ring-ring dark:data-[done=true]:border-[#4aa8dc]/40 dark:data-[done=true]:bg-[#4aa8dc]/10'
+				>
+					{isEditing ? (
+						<form
+							className='flex min-w-0 flex-1 items-center gap-2'
+							onSubmit={e => {
+								e.preventDefault()
+								rename(todo, draft)
+							}}
+						>
+							<Input
+								autoFocus
+								value={draft}
+								onChange={e => setDraft(e.target.value)}
+								onKeyDown={e => {
+									if (e.key === 'Escape') {
+										e.stopPropagation()
+										setEditingId(null)
+									}
+								}}
+								aria-label={t('label_task_name')}
+								className='h-9 min-w-0 flex-1'
+								autoComplete='off'
+							/>
+							<Button
+								type='submit'
+								size='icon-sm'
+								variant='outline'
+								className='size-9'
+								aria-label={t('label_save')}
+							>
+								<CheckIcon aria-hidden />
+							</Button>
+							<Button
+								type='button'
+								size='icon-sm'
+								variant='outline'
+								className='size-9'
+								aria-label={t('label_cancel')}
+								onClick={() => setEditingId(null)}
+							>
+								<XIcon aria-hidden />
+							</Button>
+						</form>
+					) : (
+						<>
+							<Label
+								className='flex min-h-11 min-w-0 flex-1 items-center gap-3 py-1'
+								htmlFor={`todo-box-${todo.id}`}
+							>
+								{selectMode ? (
+									<Checkbox
+										id={`todo-box-${todo.id}`}
+										checked={selectedIds.has(todo.id)}
+										aria-labelledby={nameId}
+										onCheckedChange={checked =>
+											setSelectedIds(prev => {
+												const next = new Set(prev)
+												if (checked === true) next.add(todo.id)
+												else next.delete(todo.id)
+												return next
+											})
+										}
+									/>
+								) : (
+									<Checkbox
+										id={`todo-box-${todo.id}`}
+										checked={todo.completed}
+										disabled={pending}
+										aria-labelledby={nameId}
+										className='data-[state=checked]:border-sky-600 data-[state=checked]:bg-sky-600 data-[state=checked]:text-white dark:data-[state=checked]:border-[#4aa8dc] dark:data-[state=checked]:bg-[#4aa8dc] dark:data-[state=checked]:text-[#14171d]'
+										onCheckedChange={checked => toggle(todo, checked === true)}
+									/>
+								)}
+								<span className='flex min-w-0 flex-col gap-0.5'>
+									<span
+										id={nameId}
+										className='min-w-0 break-words text-sm leading-snug font-medium group-data-[done=true]/item:line-through group-data-[done=true]/item:decoration-2 group-data-[done=true]/item:decoration-sky-600 dark:group-data-[done=true]/item:decoration-[#4aa8dc]'
+									>
+										{todo.name}
+									</span>
+									{hasMeta && (
+										<span className='flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground'>
+											{todo.priority !== 'medium' && (
+												<span
+													className={cn(
+														'inline-flex items-center gap-1',
+														todo.priority === 'high' &&
+															'font-medium text-red-700 dark:text-[#f88684]',
+													)}
+												>
+													<FlagIcon className='size-3' aria-hidden />
+													{t('label_priority_flag', {
+														priority: t(`priority_${todo.priority}`),
+													})}
+												</span>
+											)}
+											{todo.dueDate != null && (
+												<span
+													className={cn(
+														'inline-flex items-center gap-1',
+														dueStatus === 'overdue' &&
+															'font-medium text-red-700 dark:text-[#f88684]',
+														dueStatus === 'today' &&
+															'font-medium text-amber-700 dark:text-[#ebbd57]',
+													)}
+												>
+													<CalendarIcon className='size-3' aria-hidden />
+													{dueLabel(todo, dueStatus)}
+												</span>
+											)}
+											{todo.notes && (
+												<span className='inline-flex items-center gap-1'>
+													<StickyNoteIcon className='size-3' aria-hidden />
+													{t('label_has_notes')}
+												</span>
+											)}
+										</span>
+									)}
+								</span>
+							</Label>
+							{!selectMode && (
+								<div className='flex shrink-0 items-center gap-1'>
+									{canReorder && (
+										<>
+											<Button
+												id={`move-up-${todo.id}`}
+												type='button'
+												variant='ghost'
+												size='icon-sm'
+												className='size-9'
+												disabled={pending || index === 0}
+												aria-label={t('label_move_up', { name: todo.name })}
+												onClick={() => move(todo, 'up')}
+											>
+												<ChevronUpIcon className='size-4' aria-hidden />
+											</Button>
+											<Button
+												id={`move-down-${todo.id}`}
+												type='button'
+												variant='ghost'
+												size='icon-sm'
+												className='size-9'
+												disabled={pending || index === visible.length - 1}
+												aria-label={t('label_move_down', { name: todo.name })}
+												onClick={() => move(todo, 'down')}
+											>
+												<ChevronDownIcon className='size-4' aria-hidden />
+											</Button>
+										</>
+									)}
+									<Button
+										id={`details-${todo.id}`}
+										type='button'
+										variant='ghost'
+										size='icon-sm'
+										className='size-9'
+										disabled={pending}
+										aria-label={t('label_details', { name: todo.name })}
+										onClick={() => setDetailsTodo(todo)}
+									>
+										<NotebookPenIcon className='size-4' aria-hidden />
+									</Button>
+									<Button
+										id={`rename-${todo.id}`}
+										type='button'
+										variant='ghost'
+										size='icon-sm'
+										className='size-9'
+										disabled={pending}
+										aria-label={t('label_rename', {
+											name: todo.name,
+										})}
+										onClick={() => {
+											setDraft(todo.name)
+											setEditingId(todo.id)
+										}}
+									>
+										<PencilIcon className='size-4' aria-hidden />
+									</Button>
+									<Button
+										type='button'
+										variant='ghost'
+										size='icon-sm'
+										className='size-9 text-destructive hover:text-destructive'
+										disabled={pending}
+										aria-label={t('label_delete_task', {
+											name: todo.name,
+										})}
+										onClick={() => remove([todo.id])}
+									>
+										<Trash2Icon className='size-4' aria-hidden />
+									</Button>
+								</div>
+							)}
+						</>
+					)}
+				</Item>
+			</li>
+		)
+	}
+
+	// Grouped by due date when sorting by it
+	const dueGroups = useMemo(() => {
+		if (sort !== 'due') return []
+		const groups: { key: GroupKey; items: Todo[] }[] = [
+			{ key: 'overdue', items: [] },
+			{ key: 'today', items: [] },
+			{ key: 'upcoming', items: [] },
+			{ key: 'no_date', items: [] },
+			{ key: 'done', items: [] },
+		]
+		for (const todo of visible) {
+			const status = getDueStatus(todo.dueDate, todo.completed)
+			const key = todo.completed
+				? 'done'
+				: status === 'overdue'
+					? 'overdue'
+					: status === 'today'
+						? 'today'
+						: status === 'none'
+							? 'no_date'
+							: 'upcoming'
+			groups.find(group => group.key === key)?.items.push(todo)
+		}
+
+		return groups.filter(group => group.items.length > 0)
+	}, [sort, visible])
 
 	// ─── Render ─────────────────────────────────────────────────
 
@@ -556,6 +927,9 @@ export function TodosClient({ todosLis }: { todosLis: Todo[] }) {
 								<SelectValue />
 							</SelectTrigger>
 							<SelectContent>
+								<SelectItem value='manual'>{t('sort_manual')}</SelectItem>
+								<SelectItem value='due'>{t('sort_due')}</SelectItem>
+								<SelectItem value='priority'>{t('sort_priority')}</SelectItem>
 								<SelectItem value='newest'>{t('sort_newest')}</SelectItem>
 								<SelectItem value='oldest'>{t('sort_oldest')}</SelectItem>
 								<SelectItem value='az'>{t('sort_az')}</SelectItem>
@@ -675,147 +1049,50 @@ export function TodosClient({ todosLis }: { todosLis: Todo[] }) {
 								</EmptyDescription>
 							</EmptyHeader>
 						</Empty>
+					) : sort === 'due' ? (
+						<div className='flex flex-col gap-4'>
+							{dueGroups.map(group => (
+								<section
+									key={group.key}
+									aria-labelledby={`todo-group-${group.key}`}
+								>
+									<h2
+										id={`todo-group-${group.key}`}
+										className='mb-2 flex items-center gap-2 text-sm font-semibold'
+									>
+										{t(GROUP_LABELS[group.key])}
+										<span className='rounded-full border px-1.5 text-xs font-normal text-muted-foreground tabular-nums'>
+											{group.items.length}
+										</span>
+									</h2>
+									<ul className='flex flex-col gap-2'>
+										{group.items.map((todo, index) => renderTodo(todo, index))}
+									</ul>
+								</section>
+							))}
+						</div>
 					) : (
 						<ul className='flex flex-col gap-2'>
-							{visible.map(todo => {
-								const pending = todo.id.startsWith('tmp-')
-								const isEditing = editingId === todo.id
-								const nameId = `todo-name-${todo.id}`
-
-								return (
-									<li key={todo.id}>
-										<Item
-											variant='outline'
-											size='sm'
-											data-done={todo.completed}
-											data-selected={selectedIds.has(todo.id)}
-											className='min-h-11 flex-nowrap bg-card data-[done=true]:border-sky-600 data-[done=true]:bg-sky-50 data-[selected=true]:ring-2 data-[selected=true]:ring-ring dark:data-[done=true]:border-[#4aa8dc]/40 dark:data-[done=true]:bg-[#4aa8dc]/10'
-										>
-											{isEditing ? (
-												<form
-													className='flex min-w-0 flex-1 items-center gap-2'
-													onSubmit={e => {
-														e.preventDefault()
-														rename(todo, draft)
-													}}
-												>
-													<Input
-														autoFocus
-														value={draft}
-														onChange={e => setDraft(e.target.value)}
-														onKeyDown={e => {
-															if (e.key === 'Escape') {
-																e.stopPropagation()
-																setEditingId(null)
-															}
-														}}
-														aria-label={t('label_task_name')}
-														className='h-9 min-w-0 flex-1'
-														autoComplete='off'
-													/>
-													<Button
-														type='submit'
-														size='icon-sm'
-														variant='outline'
-														className='size-9'
-														aria-label={t('label_save')}
-													>
-														<CheckIcon aria-hidden />
-													</Button>
-													<Button
-														type='button'
-														size='icon-sm'
-														variant='outline'
-														className='size-9'
-														aria-label={t('label_cancel')}
-														onClick={() => setEditingId(null)}
-													>
-														<XIcon aria-hidden />
-													</Button>
-												</form>
-											) : (
-												<>
-													<Label
-														className='flex min-h-11 min-w-0 flex-1 items-center gap-3 py-1'
-														htmlFor={`todo-box-${todo.id}`}
-													>
-														{selectMode ? (
-															<Checkbox
-																id={`todo-box-${todo.id}`}
-																checked={selectedIds.has(todo.id)}
-																aria-labelledby={nameId}
-																onCheckedChange={checked =>
-																	setSelectedIds(prev => {
-																		const next = new Set(prev)
-																		if (checked === true) next.add(todo.id)
-																		else next.delete(todo.id)
-																		return next
-																	})
-																}
-															/>
-														) : (
-															<Checkbox
-																id={`todo-box-${todo.id}`}
-																checked={todo.completed}
-																disabled={pending}
-																aria-labelledby={nameId}
-																className='data-[state=checked]:border-sky-600 data-[state=checked]:bg-sky-600 data-[state=checked]:text-white dark:data-[state=checked]:border-[#4aa8dc] dark:data-[state=checked]:bg-[#4aa8dc] dark:data-[state=checked]:text-[#14171d]'
-																onCheckedChange={checked =>
-																	toggle(todo, checked === true)
-																}
-															/>
-														)}
-														<span
-															id={nameId}
-															className='min-w-0 break-words text-sm leading-snug font-medium group-data-[done=true]/item:line-through group-data-[done=true]/item:decoration-2 group-data-[done=true]/item:decoration-sky-600 dark:group-data-[done=true]/item:decoration-[#4aa8dc]'
-														>
-															{todo.name}
-														</span>
-													</Label>
-													{!selectMode && (
-														<div className='flex shrink-0 items-center gap-1'>
-															<Button
-																id={`rename-${todo.id}`}
-																type='button'
-																variant='ghost'
-																size='icon-sm'
-																className='size-9'
-																disabled={pending}
-																aria-label={t('label_rename', {
-																	name: todo.name,
-																})}
-																onClick={() => {
-																	setDraft(todo.name)
-																	setEditingId(todo.id)
-																}}
-															>
-																<PencilIcon className='size-4' aria-hidden />
-															</Button>
-															<Button
-																type='button'
-																variant='ghost'
-																size='icon-sm'
-																className='size-9 text-destructive hover:text-destructive'
-																disabled={pending}
-																aria-label={t('label_delete_task', {
-																	name: todo.name,
-																})}
-																onClick={() => remove([todo.id])}
-															>
-																<Trash2Icon className='size-4' aria-hidden />
-															</Button>
-														</div>
-													)}
-												</>
-											)}
-										</Item>
-									</li>
-								)
-							})}
+							{visible.map((todo, index) => renderTodo(todo, index))}
 						</ul>
 					)}
 				</>
 			)}
+
+			<TodoDetailsSheet
+				todo={detailsTodo}
+				onClose={() => {
+					const id = detailsTodo?.id
+					setDetailsTodo(null)
+					// The sheet's own focus return is skipped (it unmounts the row's button)
+					if (id)
+						setTimeout(
+							() => document.getElementById(`details-${id}`)?.focus(),
+							0,
+						)
+				}}
+				onSave={saveDetails}
+			/>
 		</div>
 	)
 }
