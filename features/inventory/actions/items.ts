@@ -11,7 +11,8 @@ import {
 import {
 	createItem as createItemDB,
 	updateItem as updateItemDB,
-	deleteItem as deleteItemDB,
+	deleteItems as deleteItemsDB,
+	moveItemsToCategory as moveItemsToCategoryDB,
 	addStock as addStockDB,
 	findSimilarItems,
 	getBrandsWithItemCount,
@@ -24,7 +25,7 @@ import {
 	revalidateCategoriesCache,
 } from '../db/cache'
 import type { BulkUploadRowResolution } from '../types/inventory'
-import { InventoryItemsTable } from '@/drizzle/schema'
+import { InventoryCategoriesTable, InventoryItemsTable } from '@/drizzle/schema'
 import { db } from '@/drizzle/db'
 import { and, eq, sql } from 'drizzle-orm'
 import { findOrCreateCategory as findOrCreateCategoryDB } from '../db/categories'
@@ -91,25 +92,79 @@ export async function addOrUpdateItem(
 	}
 }
 
-export async function deleteItem(id: string) {
+/**
+ * Deletes items. Items that have recorded sales are kept (they would break the
+ * sales history); `skipped` says how many.
+ */
+export async function deleteItems(ids: string[]) {
 	const { userId } = await auth()
 	const t = await getTranslations('server_messages')
 
 	if (userId == null) {
-		return { error: true, message: t('error_unauthorized') }
+		return {
+			error: true,
+			message: t('error_unauthorized'),
+			deleted: 0,
+			skipped: 0,
+		}
+	}
+
+	const safeIds = z.array(z.string().min(1)).max(200).safeParse(ids)
+	if (!safeIds.success) {
+		return { error: true, message: t('error_generic'), deleted: 0, skipped: 0 }
 	}
 
 	try {
-		const isSuccess = await deleteItemDB({ id, userId })
-		return {
-			error: !isSuccess,
-			message: isSuccess ? t('success_generic') : t('error_generic'),
+		const { deleted, skipped } = await deleteItemsDB({
+			ids: safeIds.data,
+			userId,
+		})
+		return { error: false, message: t('success_generic'), deleted, skipped }
+	} catch {
+		return { error: true, message: t('error_generic'), deleted: 0, skipped: 0 }
+	}
+}
+
+/** Moves items to an existing category of the user. */
+export async function moveItemsToCategory(ids: string[], categoryId: string) {
+	const { userId } = await auth()
+	const t = await getTranslations('server_messages')
+
+	if (userId == null) {
+		return { error: true, message: t('error_unauthorized'), moved: 0 }
+	}
+
+	const safeIds = z.array(z.string().min(1)).max(200).safeParse(ids)
+	if (!safeIds.success || categoryId.length === 0) {
+		return { error: true, message: t('error_generic'), moved: 0 }
+	}
+
+	try {
+		// The target category must belong to the user
+		const [category] = await db
+			.select({ id: InventoryCategoriesTable.id })
+			.from(InventoryCategoriesTable)
+			.where(
+				and(
+					eq(InventoryCategoriesTable.id, categoryId),
+					eq(InventoryCategoriesTable.clerkUserId, userId),
+				),
+			)
+		if (!category) {
+			return { error: true, message: t('error_generic'), moved: 0 }
 		}
-	} catch (err) {
-		return {
-			error: true,
-			message: (err as Error).message ?? t('error_generic'),
-		}
+
+		const moved = await moveItemsToCategoryDB({
+			ids: safeIds.data,
+			categoryId,
+			userId,
+		})
+		revalidateCategoriesCache({ userId })
+
+		return { error: false, message: t('success_generic'), moved }
+	} catch {
+		// e.g. an item with the same name and brand already exists there
+		return { error: true, message: t('error_generic'), moved: 0 }
 	}
 }
 

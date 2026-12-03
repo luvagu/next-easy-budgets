@@ -20,12 +20,7 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import {
-	SearchIcon,
-	ShoppingCartIcon,
-	SlidersHorizontalIcon,
-	XIcon,
-} from 'lucide-react'
+import { SearchIcon, SlidersHorizontalIcon, XIcon } from 'lucide-react'
 import type { InventoryCategory } from '../../types/inventory'
 
 interface DataTableToolbarProps<TData extends RowData> {
@@ -38,8 +33,9 @@ interface DataTableToolbarProps<TData extends RowData> {
 	onBrandChange: (brand: string) => void
 	search: string
 	onSearchChange: (value: string) => void
-	cartCount: number
-	onOpenCart: () => void
+	/** Sort choice for the stacked (narrow) layout, where headers are hidden. */
+	sortValue: string
+	onSortChange: (value: string) => void
 }
 
 export function DataTableToolbar<TData extends RowData>({
@@ -52,8 +48,8 @@ export function DataTableToolbar<TData extends RowData>({
 	onBrandChange,
 	search,
 	onSearchChange,
-	cartCount,
-	onOpenCart,
+	sortValue,
+	onSortChange,
 }: DataTableToolbarProps<TData>) {
 	const t = useTranslations('inventory')
 
@@ -66,26 +62,45 @@ export function DataTableToolbar<TData extends RowData>({
 		profitMarginPct: t('col_margin'),
 	}
 
+	const SORT_OPTIONS = [
+		['newest', t('sort_newest')],
+		['name_asc', t('sort_name_asc')],
+		['name_desc', t('sort_name_desc')],
+		['stock_asc', t('sort_stock_asc')],
+		['stock_desc', t('sort_stock_desc')],
+		['price_asc', t('sort_price_asc')],
+		['price_desc', t('sort_price_desc')],
+	] as const
+
 	const isFiltered =
 		search !== '' || selectedCategory !== 'all' || selectedBrand !== 'all'
 
 	return (
-		<div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:flex-wrap'>
+		<div className='flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center'>
 			{/* Search */}
-			<div className='relative flex-1 min-w-45 max-w-sm bg-background'>
-				<SearchIcon className='absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground' />
+			<div className='relative min-w-45 max-w-sm flex-1 bg-background'>
+				<SearchIcon
+					aria-hidden
+					className='absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground'
+				/>
 				<Input
+					type='search'
+					aria-label={t('label_search_placeholder')}
 					placeholder={t('label_search_placeholder')}
 					value={search}
 					onChange={e => onSearchChange(e.target.value)}
-					className='pl-8 h-8'
+					className='h-8 pl-8'
 				/>
 			</div>
 
-			<div className='flex items-center gap-2 flex-wrap'>
+			<div className='flex flex-wrap items-center gap-2'>
 				{/* Category filter */}
 				<Select value={selectedCategory} onValueChange={onCategoryChange}>
-					<SelectTrigger size='sm' className='min-w-30 bg-background'>
+					<SelectTrigger
+						size='sm'
+						className='min-w-30 bg-background'
+						aria-label={t('label_category')}
+					>
 						<SelectValue placeholder={t('label_category')} />
 					</SelectTrigger>
 					<SelectContent>
@@ -101,7 +116,11 @@ export function DataTableToolbar<TData extends RowData>({
 				{/* Brand filter */}
 				{brands.length > 0 && (
 					<Select value={selectedBrand} onValueChange={onBrandChange}>
-						<SelectTrigger size='sm' className='min-w-25 bg-background'>
+						<SelectTrigger
+							size='sm'
+							className='min-w-25 bg-background'
+							aria-label={t('label_brand')}
+						>
 							<SelectValue placeholder={t('label_brand')} />
 						</SelectTrigger>
 						<SelectContent>
@@ -115,22 +134,31 @@ export function DataTableToolbar<TData extends RowData>({
 					</Select>
 				)}
 
-				{/* Cart button */}
-				<Button
-					variant={cartCount > 0 ? 'default' : 'outline'}
-					size='sm'
-					onClick={onOpenCart}
-				>
-					<ShoppingCartIcon className='size-3.5' />
-					{t('label_cart_button', { count: String(cartCount) })}
-				</Button>
+				{/* Sort: only where the table headers are hidden (stacked cards) */}
+				<Select value={sortValue} onValueChange={onSortChange}>
+					<SelectTrigger
+						size='sm'
+						className='min-w-36 bg-background @2xl:hidden'
+						aria-label={t('label_sort_by')}
+					>
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent>
+						{SORT_OPTIONS.map(([value, label]) => (
+							<SelectItem key={value} value={value}>
+								{label}
+							</SelectItem>
+						))}
+					</SelectContent>
+				</Select>
 
 				{/* Column visibility toggle */}
 				<DropdownMenu>
 					<DropdownMenuTrigger asChild>
 						<Button variant='outline' size='sm'>
-							<SlidersHorizontalIcon className='size-3.5' />
+							<SlidersHorizontalIcon className='size-3.5' aria-hidden />
 							<span className='hidden sm:inline'>{t('label_columns')}</span>
+							<span className='sr-only sm:hidden'>{t('label_columns')}</span>
 						</Button>
 					</DropdownMenuTrigger>
 					<DropdownMenuContent align='end' className='w-37.5'>
@@ -163,7 +191,7 @@ export function DataTableToolbar<TData extends RowData>({
 						}}
 					>
 						{t('label_reset')}
-						<XIcon className='size-3.5' />
+						<XIcon className='size-3.5' aria-hidden />
 					</Button>
 				)}
 			</div>

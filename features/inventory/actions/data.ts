@@ -7,6 +7,7 @@ import {
 	type ItemSortKey,
 } from '../db/items'
 import { getCategoriesByUser } from '../db/categories'
+import type { StockFilter } from '../lib/stock'
 
 const SORT_KEYS: readonly ItemSortKey[] = ['name', 'stockQty', 'salePrice']
 
@@ -14,6 +15,8 @@ export async function fetchInventoryData(filters?: {
 	categoryId?: string
 	brand?: string
 	search?: string
+	stock?: string
+	ids?: string[]
 	limit?: number
 	offset?: number
 	sortBy?: string
@@ -23,26 +26,65 @@ export async function fetchInventoryData(filters?: {
 	if (userId == null) return { ok: false as const }
 
 	const sortBy = SORT_KEYS.find(key => key === filters?.sortBy)
+	const stock: StockFilter | undefined =
+		filters?.stock === 'low' || filters?.stock === 'out'
+			? filters.stock
+			: undefined
+	// Cap the list so a tampered request cannot send an unbounded array
+	const ids = filters?.ids?.slice(0, 200)
 
 	try {
-		const [{ items, totalCount }, categories, brands] = await Promise.all([
-			getItemsByUser(userId, {
-				categoryId: filters?.categoryId,
-				brand: filters?.brand,
-				search: filters?.search,
-				limit: filters?.limit,
-				offset: filters?.offset,
-				sortBy,
-				sortDir: filters?.sortDir === 'desc' ? 'desc' : 'asc',
-			}),
-			getCategoriesByUser(userId),
-			getDistinctBrands(userId),
-		])
+		const [{ items, totalCount, stockCounts }, categories, brands] =
+			await Promise.all([
+				getItemsByUser(userId, {
+					categoryId: filters?.categoryId,
+					brand: filters?.brand,
+					search: filters?.search,
+					stock,
+					ids,
+					limit: filters?.limit,
+					offset: filters?.offset,
+					sortBy,
+					sortDir: filters?.sortDir === 'desc' ? 'desc' : 'asc',
+				}),
+				getCategoriesByUser(userId),
+				getDistinctBrands(userId),
+			])
 
-		return { ok: true as const, items, categories, brands, totalCount }
+		return {
+			ok: true as const,
+			items,
+			categories,
+			brands,
+			totalCount,
+			stockCounts,
+		}
 	} catch (error) {
 		// eslint-disable-next-line no-console
 		console.error('@@ fetchInventoryData error:', error)
+
+		return { ok: false as const }
+	}
+}
+
+/** Current data of the items in the sale basket (price and stock are fresh). */
+export async function fetchItemsByIds(ids: string[]) {
+	const { userId } = await auth()
+	if (userId == null) return { ok: false as const }
+
+	const safeIds = ids.slice(0, 200)
+	if (safeIds.length === 0) return { ok: true as const, items: [] }
+
+	try {
+		const { items } = await getItemsByUser(userId, {
+			ids: safeIds,
+			limit: safeIds.length,
+		})
+
+		return { ok: true as const, items }
+	} catch (error) {
+		// eslint-disable-next-line no-console
+		console.error('@@ fetchItemsByIds error:', error)
 
 		return { ok: false as const }
 	}

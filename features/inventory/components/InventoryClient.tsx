@@ -1,60 +1,54 @@
 'use client'
 
-import { useEffect, useState, useTransition } from 'react'
-import { InventoryStats } from './InventoryStats'
+import { useCallback, useEffect, useState, useTransition } from 'react'
 import { InventoryTable } from './InventoryTable'
 import { getDashboardStats } from '../actions/dashboard'
 import { refreshExchangeRates } from '../actions/exchangeRates'
 import type { DashboardStats } from '../types/inventory'
-import type { ExchangeRatesCacheTable } from '@/drizzle/schema'
-import { Spinner } from '@/components/ui/spinner'
 
-type ExchangeRate = typeof ExchangeRatesCacheTable.$inferSelect
-
-export function InventoryClient() {
+/**
+ * The table renders at once; the stats stream in (skeletons until then) and
+ * the exchange rates are only fetched when the calculator is opened.
+ */
+export function InventoryClient({ title }: { title: string }) {
 	const [stats, setStats] = useState<DashboardStats | null>(null)
-	const [exchangeRates, setExchangeRates] = useState<ExchangeRate[]>([])
-	const [isLoading, startTransition] = useTransition()
+	const [rates, setRates] = useState<Record<string, number>>({})
+	const [ratesRequested, setRatesRequested] = useState(false)
+	const [, startTransition] = useTransition()
 
-	useEffect(() => {
+	const loadStats = useCallback(() => {
 		startTransition(async () => {
-			const [statsResult, ratesResult] = await Promise.all([
-				getDashboardStats(),
-				refreshExchangeRates(),
-			])
-			if (statsResult) setStats(statsResult)
-			if (ratesResult.rates) setExchangeRates(ratesResult.rates)
+			const result = await getDashboardStats().catch(() => null)
+			if (result) setStats(result)
 		})
 	}, [])
 
-	const ratesMap = exchangeRates.reduce(
-		(acc, r) => {
-			acc[r.currencyCode] = r.rateToUsd
-			return acc
-		},
-		{} as Record<string, number>,
-	)
+	useEffect(() => {
+		loadStats()
+	}, [loadStats])
 
-	if (isLoading && !stats) {
-		return (
-			<div className='flex items-center justify-center py-20'>
-				<Spinner className='size-6' />
-			</div>
-		)
-	}
+	useEffect(() => {
+		if (!ratesRequested) return
+
+		refreshExchangeRates()
+			.then(result => {
+				if (!result.rates) return
+				setRates(
+					Object.fromEntries(
+						result.rates.map(rate => [rate.currencyCode, rate.rateToUsd]),
+					),
+				)
+			})
+			.catch(() => {})
+	}, [ratesRequested])
 
 	return (
-		<div className='flex flex-col gap-4 sm:gap-6'>
-			<InventoryStats stats={stats} />
-			<InventoryTable
-				exchangeRates={ratesMap}
-				onStatsRefresh={() => {
-					startTransition(async () => {
-						const freshStats = await getDashboardStats()
-						if (freshStats) setStats(freshStats)
-					})
-				}}
-			/>
-		</div>
+		<InventoryTable
+			title={title}
+			stats={stats}
+			exchangeRates={rates}
+			onNeedRates={() => setRatesRequested(true)}
+			onStatsRefresh={loadStats}
+		/>
 	)
 }
