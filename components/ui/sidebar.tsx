@@ -603,7 +603,10 @@ function SidebarMenuBadge({
         "peer-data-[size=sm]/menu-button:top-1",
         "peer-data-[size=default]/menu-button:top-1.5",
         "peer-data-[size=lg]/menu-button:top-2.5",
-        "group-data-[collapsible=icon]:hidden",
+        // Collapsed (icon only): a small count pill on the icon's top-right
+        // corner instead of hiding the count. Inverted colors keep it readable
+        // in light and dark, and the ring separates it from the icon.
+        "group-data-[collapsible=icon]:-top-0.5 group-data-[collapsible=icon]:-right-0.5 group-data-[collapsible=icon]:peer-data-[size=default]/menu-button:-top-0.5 group-data-[collapsible=icon]:h-4 group-data-[collapsible=icon]:min-w-4 group-data-[collapsible=icon]:rounded-full group-data-[collapsible=icon]:bg-sidebar-foreground group-data-[collapsible=icon]:px-1 group-data-[collapsible=icon]:text-sidebar group-data-[collapsible=icon]:ring-2 group-data-[collapsible=icon]:ring-sidebar group-data-[collapsible=icon]:peer-hover/menu-button:text-sidebar group-data-[collapsible=icon]:peer-data-[active=true]/menu-button:text-sidebar",
         className
       )}
       {...props}

@@ -335,6 +335,7 @@
 		"label_filters": "Filter and sort",
 		"label_card_actions": "Actions for {name}",
 		"nav_label": "Dashboard sections",
+		"label_nav_count": "{count, plural, one {# item} other {# items}}",
 		"label_toggle_sidebar": "Toggle sidebar",
 		"label_back_to_list": "Back to {entries}",
 		"label_items_search": "Search {items}",

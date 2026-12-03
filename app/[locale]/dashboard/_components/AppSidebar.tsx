@@ -30,6 +30,11 @@ export type SidebarCounts = {
 	inventory: number
 }
 
+/** Keeps the badge narrow: 100 or more shows as 99+. */
+function formatCount(count: number) {
+	return count > 99 ? '99+' : String(count)
+}
+
 export function AppSidebar({ counts }: { counts: SidebarCounts | null }) {
 	const t = useTranslations('dashboard')
 	const common = useTranslations('common')
@@ -103,18 +108,38 @@ export function AppSidebar({ counts }: { counts: SidebarCounts | null }) {
 										<SidebarMenuButton
 											asChild
 											isActive={isActive}
-											tooltip={item.label}
+											tooltip={
+												item.count != null
+													? `${item.label} · ${item.count}`
+													: item.label
+											}
 										>
 											<Link
 												href={`/dashboard/${item.key}`}
 												aria-current={isActive ? 'page' : undefined}
+												// The visible badge is decorative; the name carries the count
+												aria-label={
+													item.count != null
+														? `${item.label}, ${t('label_nav_count', { count: item.count })}`
+														: undefined
+												}
 											>
 												<item.icon aria-hidden />
 												<span>{item.label}</span>
 											</Link>
 										</SidebarMenuButton>
 										{item.count != null && (
-											<SidebarMenuBadge>{item.count}</SidebarMenuBadge>
+											<SidebarMenuBadge
+												aria-hidden
+												// Nothing to show on the collapsed icon when the section is empty
+												className={
+													item.count === 0
+														? 'group-data-[collapsible=icon]:hidden'
+														: undefined
+												}
+											>
+												{formatCount(item.count)}
+											</SidebarMenuBadge>
 										)}
 									</SidebarMenuItem>
 								)
