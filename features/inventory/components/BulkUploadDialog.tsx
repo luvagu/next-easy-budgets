@@ -229,11 +229,17 @@ export function BulkUploadDialog({
 	const statusIcon = (status: ValidationResult['status']) => {
 		switch (status) {
 			case 'new':
-				return <CheckCircleIcon className='size-4 text-green-500' />
+				return (
+					<CheckCircleIcon className='size-4 text-green-600 dark:text-[#6dd48d]' />
+				)
 			case 'exact_match':
-				return <AlertTriangleIcon className='size-4 text-amber-500' />
+				return (
+					<AlertTriangleIcon className='size-4 text-amber-600 dark:text-[#ebbd57]' />
+				)
 			case 'fuzzy_match':
-				return <AlertTriangleIcon className='size-4 text-orange-500' />
+				return (
+					<AlertTriangleIcon className='size-4 text-orange-600 dark:text-orange-400' />
+				)
 			case 'error':
 				return <XCircleIcon className='size-4 text-destructive' />
 		}
@@ -243,13 +249,19 @@ export function BulkUploadDialog({
 		switch (status) {
 			case 'new':
 				return (
-					<Badge variant='outline' className='border-green-500 text-green-600'>
+					<Badge
+						variant='outline'
+						className='border-green-500 text-green-700 dark:border-[#6dd48d]/40 dark:text-[#6dd48d]'
+					>
 						{t('label_status_new')}
 					</Badge>
 				)
 			case 'exact_match':
 				return (
-					<Badge variant='outline' className='border-amber-500 text-amber-600'>
+					<Badge
+						variant='outline'
+						className='border-amber-500 text-amber-700 dark:border-[#ebbd57]/40 dark:text-[#ebbd57]'
+					>
 						{t('label_status_exact')}
 					</Badge>
 				)
@@ -257,7 +269,7 @@ export function BulkUploadDialog({
 				return (
 					<Badge
 						variant='outline'
-						className='border-orange-500 text-orange-600'
+						className='border-orange-500 text-orange-700 dark:border-orange-400/40 dark:text-orange-300'
 					>
 						{t('label_status_fuzzy')}
 					</Badge>
@@ -364,7 +376,7 @@ export function BulkUploadDialog({
 							{/* Price conflict resolution — shown only when both columns detected */}
 							{hasBothPriceColumns && (
 								<div className='rounded-md border bg-amber-50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-800 p-3 flex flex-col sm:flex-row gap-3 sm:items-center'>
-									<AlertTriangleIcon className='size-4 text-amber-500 shrink-0 hidden sm:block' />
+									<AlertTriangleIcon className='size-4 text-amber-600 dark:text-[#ebbd57] shrink-0 hidden sm:block' />
 									<p className='text-xs text-amber-700 dark:text-amber-400 flex-1'>
 										{t('label_price_conflict_desc')}
 									</p>
@@ -573,7 +585,7 @@ export function BulkUploadDialog({
 				{/* ─── Step 3: Done ──────────────────────────── */}
 				{step === 'done' && (
 					<div className='flex flex-col flex-1 items-center justify-center gap-4 px-6 py-10 text-center'>
-						<CheckCircleIcon className='size-12 text-green-500' />
+						<CheckCircleIcon className='size-12 text-green-600 dark:text-[#6dd48d]' />
 						<p className='text-sm text-muted-foreground'>
 							{t('label_bulk_done_msg')}
 						</p>

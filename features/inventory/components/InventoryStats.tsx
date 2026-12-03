@@ -95,14 +95,18 @@ export function InventoryStats({ stats }: { stats: DashboardStats | null }) {
 					<CardDescription className='flex items-center gap-1 text-[11px]'>
 						<AlertTriangleIcon
 							className={`size-3 shrink-0 ${
-								stats && stats.lowStockCount > 0 ? 'text-amber-500' : ''
+								stats && stats.lowStockCount > 0
+									? 'text-amber-600 dark:text-[#ebbd57]'
+									: ''
 							}`}
 						/>
 						<span className='truncate'>{t('stat_low_stock')}</span>
 					</CardDescription>
 					<CardTitle
 						className={`text-lg sm:text-2xl tabular-nums ${
-							stats && stats.lowStockCount > 0 ? 'text-amber-600' : ''
+							stats && stats.lowStockCount > 0
+								? 'text-amber-700 dark:text-[#ebbd57]'
+								: ''
 						}`}
 					>
 						{stats ? stats.lowStockCount : '—'}

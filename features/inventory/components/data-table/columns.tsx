@@ -98,7 +98,7 @@ export function getColumns(
 							{item.category.name}
 						</div>
 						{item.brand && (
-							<div className='text-xs italic text-muted-foreground/70 leading-tight'>
+							<div className='text-xs italic text-muted-foreground leading-tight'>
 								{item.brand}
 							</div>
 						)}
@@ -148,7 +148,7 @@ export function getColumns(
 						variant={qty === 0 ? 'destructive' : 'outline'}
 						className={
 							qty > 0 && qty <= 5
-								? 'border-amber-500 text-amber-600 bg-amber-50'
+								? 'border-amber-500 bg-amber-50 text-amber-800 dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-300'
 								: ''
 						}
 					>

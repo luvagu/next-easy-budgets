@@ -261,21 +261,21 @@ export function TodosClient({
 							key={todo.id}
 							variant={'outline'}
 							size={'sm'}
-							className='bg-card hover:bg-card/50 has-aria-checked:border-sky-600 has-aria-checked:bg-sky-50 dark:has-aria-checked:border-sky-900 dark:has-aria-checked:bg-sky-950'
+							className='bg-card hover:bg-card/50 has-aria-checked:border-sky-600 has-aria-checked:bg-sky-50 dark:has-aria-checked:border-[#4aa8dc]/40 dark:has-aria-checked:bg-[#4aa8dc]/10'
 						>
 							<ItemContent>
 								<Label
-									className='flex items-center gap-3 has-aria-checked:[&>p]:line-through has-aria-checked:[&>p]:decoration-2 has-aria-checked:[&>p]:decoration-sky-600'
+									className='flex items-center gap-3 has-aria-checked:[&>p]:line-through has-aria-checked:[&>p]:decoration-2 has-aria-checked:[&>p]:decoration-sky-600 dark:has-aria-checked:[&>p]:decoration-[#4aa8dc]'
 									htmlFor={todo.id}
 								>
 									{isUpdating && currentTaskId === todo.id ? (
-										<Spinner className='text-sky-600' />
+										<Spinner className='text-sky-600 dark:text-[#4aa8dc]' />
 									) : (
 										<Checkbox
 											id={todo.id}
 											checked={todo.completed}
 											disabled={isUpdating || isDeleting}
-											className='data-[state=checked]:border-sky-600 data-[state=checked]:bg-sky-600 data-[state=checked]:text-white dark:data-[state=checked]:border-sky-700 dark:data-[state=checked]:bg-sky-700'
+											className='data-[state=checked]:border-sky-600 data-[state=checked]:bg-sky-600 data-[state=checked]:text-white dark:data-[state=checked]:border-[#4aa8dc] dark:data-[state=checked]:bg-[#4aa8dc] dark:data-[state=checked]:text-[#14171d]'
 											onCheckedChange={checked =>
 												handleChecked(checked === true, todo.id)
 											}
@@ -296,7 +296,7 @@ export function TodosClient({
 									disabled={isUpdating || isDeleting}
 								>
 									{isDeleting && currentTaskId === todo.id ? (
-										<Spinner className='text-sky-600' />
+										<Spinner className='text-sky-600 dark:text-[#4aa8dc]' />
 									) : (
 										<Trash2Icon className='size-4' />
 									)}

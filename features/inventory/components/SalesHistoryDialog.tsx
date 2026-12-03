@@ -45,7 +45,7 @@ function StatusBadge({
 		return (
 			<Badge
 				variant='outline'
-				className='border-green-500 text-green-600 shrink-0'
+				className='border-green-500 text-green-700 shrink-0 dark:border-[#6dd48d]/40 dark:text-[#6dd48d]'
 			>
 				{t('label_sale_status_completed')}
 			</Badge>
@@ -55,7 +55,7 @@ function StatusBadge({
 		return (
 			<Badge
 				variant='outline'
-				className='border-amber-500 text-amber-600 shrink-0'
+				className='border-amber-500 text-amber-700 shrink-0 dark:border-[#ebbd57]/40 dark:text-[#ebbd57]'
 			>
 				{t('label_sale_status_partial_refund')}
 			</Badge>
@@ -160,7 +160,7 @@ export function SalesHistoryDialog({
 														{li.item?.name ?? '—'}
 													</span>
 													{li.refundedQty > 0 && (
-														<span className='shrink-0 text-amber-600'>
+														<span className='shrink-0 text-amber-700 dark:text-[#ebbd57]'>
 															(−{li.refundedQty})
 														</span>
 													)}
@@ -178,7 +178,7 @@ export function SalesHistoryDialog({
 													size='icon-sm'
 													onClick={() => setReturnInvoice(inv)}
 												>
-													<Undo2Icon className='size-3.5 text-amber-600' />
+													<Undo2Icon className='size-3.5 text-amber-700 dark:text-[#ebbd57]' />
 												</Button>
 											)}
 										</div>

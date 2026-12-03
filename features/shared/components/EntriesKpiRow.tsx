@@ -15,9 +15,9 @@ export type Kpi = {
 
 const TONE_CLASSES: Record<NonNullable<Kpi['tone']>, string> = {
 	default: '',
-	success: 'text-green-700 dark:text-green-400',
-	warning: 'text-amber-700 dark:text-amber-400',
-	danger: 'text-red-700 dark:text-red-400',
+	success: 'text-green-700 dark:text-[#6dd48d]',
+	warning: 'text-amber-700 dark:text-[#ebbd57]',
+	danger: 'text-red-700 dark:text-[#f88684]',
 }
 
 export function EntriesKpiRow({ items }: { items: Kpi[] }) {
