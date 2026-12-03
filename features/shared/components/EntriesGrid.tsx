@@ -370,7 +370,7 @@ function EntryCard({
 						</Badge>
 					</CardDescription>
 				)}
-				{isLoan && dueDate && (
+				{isLoan && !isPaid && dueDate && (
 					<CardDescription
 						className={`flex items-center gap-1.5 ${
 							isOverdue
