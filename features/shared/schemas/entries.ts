@@ -56,8 +56,8 @@ export const getEntryItemsSchema = (message = 'Required') =>
 		items: z.array(
 			z.object({
 				id: z.string().min(1, message),
-				name: z.string().min(3, message),
-				amount: z.number().nonnegative(message),
+				name: z.string().trim().min(3, message),
+				amount: z.number().positive(message),
 			}),
 		),
 	})

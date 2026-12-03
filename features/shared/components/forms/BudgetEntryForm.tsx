@@ -133,6 +133,14 @@ export function BudgetEntryForm({
 				}
 				cancelHref={isEdit ? undefined : '/dashboard/budgets'}
 				isPending={form.formState.isSubmitting || isRedirecting}
+				editState={
+					isEdit
+						? {
+								isDirty: form.formState.isDirty,
+								onDiscard: () => form.reset(),
+							}
+						: undefined
+				}
 				showErrorSummary={
 					form.formState.submitCount > 0 &&
 					Object.keys(form.formState.errors).length > 0

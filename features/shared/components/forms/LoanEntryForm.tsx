@@ -137,6 +137,14 @@ export function LoanEntryForm({
 				submitLabel={isEdit ? t('label_save_changes') : t('label_create_loan')}
 				cancelHref={isEdit ? undefined : '/dashboard/loans'}
 				isPending={form.formState.isSubmitting || isRedirecting}
+				editState={
+					isEdit
+						? {
+								isDirty: form.formState.isDirty,
+								onDiscard: () => form.reset(),
+							}
+						: undefined
+				}
 				showErrorSummary={
 					form.formState.submitCount > 0 &&
 					Object.keys(form.formState.errors).length > 0

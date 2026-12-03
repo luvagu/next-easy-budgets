@@ -225,7 +225,8 @@ export type MoveEntryItemsForm = {
 	setOpen: (isOpen: boolean) => void
 	parentId: string
 	entryItem: typeof ENTRY_TYPES.EXPENSE | typeof ENTRY_TYPES.INSTALLMENT
-	checkedItemId?: string
+	/** Items ticked when the dialog opens. */
+	checkedItemIds?: string[]
 	entries?: {
 		id: string
 		name: string

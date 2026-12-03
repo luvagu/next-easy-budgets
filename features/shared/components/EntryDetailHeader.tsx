@@ -29,6 +29,7 @@ import { CARD_ACCENT_COLORS, getEntryStatus } from '@/lib/entryStatus'
 import { cn, isLoanPaid } from '@/lib/utils'
 import { archiveBudget } from '@/features/budgets/actions/budgets'
 import { archiveLoan } from '@/features/loans/actions/loans'
+import { useAddItem } from './AddItemSheet'
 import { DeleteEntryAlertDialog } from './DeleteEntryAlertDialog'
 import { EntryStatusBadge } from './EntryStatusBadge'
 
@@ -43,6 +44,7 @@ export function EntryDetailHeader({
 	const forms = useTranslations('forms')
 	const common = useTranslations('common')
 	const router = useRouter()
+	const addItem = useAddItem()
 
 	const { id, name, bgColor, isArchived } = entryData
 
@@ -119,14 +121,20 @@ export function EntryDetailHeader({
 			</div>
 
 			<div className='flex items-center gap-2'>
-				{canQuickAdd && (
-					<Button asChild size='sm'>
-						<Link href={`/dashboard/${type}/${id}/${item}/new`}>
+				{canQuickAdd &&
+					(addItem ? (
+						<Button size='sm' onClick={addItem.openAddItem}>
 							<PlusIcon aria-hidden />
 							{forms(`label_add_${type}_item`)}
-						</Link>
-					</Button>
-				)}
+						</Button>
+					) : (
+						<Button asChild size='sm'>
+							<Link href={`/dashboard/${type}/${id}/${item}/new`}>
+								<PlusIcon aria-hidden />
+								{forms(`label_add_${type}_item`)}
+							</Link>
+						</Button>
+					))}
 				{(canArchive || isArchived) && (
 					<Button
 						variant='outline'

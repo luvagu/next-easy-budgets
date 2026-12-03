@@ -1,6 +1,6 @@
 import { db } from '@/drizzle/db'
 import { InstallmentsTable, LoansTable } from '@/drizzle/schema'
-import { and, eq, sql, sum } from 'drizzle-orm'
+import { and, eq, inArray, sql, sum } from 'drizzle-orm'
 import {
 	getLoanIdTag,
 	getLoanInstallmentsTag,
@@ -240,6 +240,40 @@ export async function deleteInstallment({
 	}
 
 	return isDeleted
+}
+
+export async function deleteInstallments({
+	ids,
+	parentId,
+	userId,
+}: {
+	ids: string[]
+	parentId: string
+	userId: string
+}) {
+	if (ids.length === 0) return 0
+
+	const loan = await getLoan({ id: parentId, userId })
+
+	if (loan == null) return 0
+
+	const { rowCount } = await db
+		.delete(InstallmentsTable)
+		.where(
+			and(
+				inArray(InstallmentsTable.id, ids),
+				eq(InstallmentsTable.parentId, parentId),
+			),
+		)
+
+	if (rowCount > 0) {
+		ids.forEach(id => revalidateInstallmentsCache({ id, parentId }))
+
+		// one recalculation for the whole batch
+		await recalculateLoanTotals({ parentId, userId })
+	}
+
+	return rowCount
 }
 
 export async function updateLoanInstallments(

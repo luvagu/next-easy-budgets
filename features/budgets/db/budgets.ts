@@ -1,6 +1,6 @@
 import { db } from '@/drizzle/db'
 import { BudgetsTable, ExpensesTable } from '@/drizzle/schema'
-import { and, eq, sum } from 'drizzle-orm'
+import { and, eq, inArray, sum } from 'drizzle-orm'
 import { cacheTag } from 'next/cache'
 import {
 	getBudgetExpensesTag,
@@ -212,6 +212,37 @@ export async function deleteExpense({
 	}
 
 	return isDeleted
+}
+
+export async function deleteExpenses({
+	ids,
+	parentId,
+	userId,
+}: {
+	ids: string[]
+	parentId: string
+	userId: string
+}) {
+	if (ids.length === 0) return 0
+
+	const budget = await getBudget({ id: parentId, userId })
+
+	if (budget == null) return 0
+
+	const { rowCount } = await db
+		.delete(ExpensesTable)
+		.where(
+			and(inArray(ExpensesTable.id, ids), eq(ExpensesTable.parentId, parentId)),
+		)
+
+	if (rowCount > 0) {
+		ids.forEach(id => revalidateExpensesCache({ id, parentId }))
+
+		// one recalculation for the whole batch
+		await recalculateBudgetTotals({ parentId, userId })
+	}
+
+	return rowCount
 }
 
 export async function updateBudgetExpenses(

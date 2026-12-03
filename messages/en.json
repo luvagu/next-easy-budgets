@@ -86,7 +86,11 @@
 		"label_create_expense": "Add expense",
 		"hint_installment_remaining": "Remaining debt: {amount}.",
 		"hint_expense_remaining": "Available in this budget: {amount}.",
-		"label_pay_remaining": "Pay the remaining balance"
+		"label_pay_remaining": "Pay the remaining balance",
+		"label_unsaved_changes": "You have unsaved changes",
+		"label_discard": "Discard",
+		"label_add_another": "Add another",
+		"description_add_item_sheet": "Totals update as soon as you add it."
 	},
 	"modals": {
 		"description_move_items": "Here you can move {items} to another {parent}.",
@@ -109,7 +113,12 @@
 		"label_budget": "Budget",
 		"label_expense": "{count, plural, one {Expense} other {Expenses}}",
 		"label_installment": "{count, plural, one {Installment} other {Installments}}",
-		"label_loan": "Loan"
+		"label_loan": "Loan",
+		"alert_unsaved_title": "Leave without saving?",
+		"alert_unsaved_description": "You have unsaved changes. If you leave now they will be lost.",
+		"alert_unsaved_stay": "Keep editing",
+		"alert_unsaved_leave": "Leave without saving",
+		"alert_delete_description_items": "This action cannot be undone. This will permanently delete {count, plural, one {# {singular}} other {# {plural}}}."
 	},
 	"server_messages": {
 		"error_todo_not_unique": "Error: task with name={name} already exists.",
@@ -159,7 +168,9 @@
 		"success_creating_loan": "Loan created",
 		"success_creating_budget": "Budget created",
 		"success_creating_installment": "Installment added",
-		"success_creating_expense": "Expense added"
+		"success_creating_expense": "Expense added",
+		"success_deleting_installments": "{count, plural, one {Installment deleted} other {# installments deleted}}",
+		"success_deleting_expenses": "{count, plural, one {Expense deleted} other {# expenses deleted}}"
 	},
 	"metadata": {
 		"meta_dashboard_title": "Dashboard",
@@ -191,7 +202,6 @@
 		"dashboard_page_title": "Dashboard",
 		"get_started_budget": "Get started with Easy Budgets by creating a budget",
 		"get_started_loan": "Get started with Easy Budgets by creating a loan",
-		"label_add_entry_or_item": "Add {entryOrItem}",
 		"label_archive": "Archive",
 		"label_unarchive": "Unarchive",
 		"label_active": "Active",
@@ -283,7 +293,18 @@
 		"label_view_grid": "Grid",
 		"label_view_list": "List",
 		"label_kpis": "Summary",
-		"label_back_to_entry": "Back to {name}"
+		"label_back_to_entry": "Back to {name}",
+		"label_select_all_rows": "Select all rows",
+		"label_select_row": "Select {name}",
+		"label_n_selected": "{count} selected",
+		"label_clear_selection": "Clear selection",
+		"label_move": "Move",
+		"label_save": "Save",
+		"label_archived_readonly": "This entry is archived. Unarchive it to add or edit items.",
+		"label_edit_row": "Edit {name}",
+		"label_delete_row": "Delete {name}",
+		"label_add_loan": "Add Loan",
+		"label_add_budget": "Add Budget"
 	},
 	"inventory": {
 		"label_add_item": "Add Item",

@@ -51,7 +51,7 @@ import { moveLoanInstallments } from '@/features/loans/actions/loans'
 export function MoveEntryItems({
 	open,
 	setOpen,
-	checkedItemId,
+	checkedItemIds,
 	entryItem,
 	parentId,
 	entries = [],
@@ -125,10 +125,10 @@ export function MoveEntryItems({
 	}
 
 	useEffect(() => {
-		if (checkedItemId != null) {
-			form.setValue('items', [checkedItemId])
+		if (open && checkedItemIds != null && checkedItemIds.length > 0) {
+			form.setValue('items', checkedItemIds)
 		}
-	}, [checkedItemId, form])
+	}, [open, checkedItemIds, form])
 
 	return (
 		<Dialog open={open} onOpenChange={resetCloseDialog}>

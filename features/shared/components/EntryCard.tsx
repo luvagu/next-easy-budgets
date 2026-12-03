@@ -31,8 +31,8 @@ export function EntryCard({
 	type: FormEntryType
 	entryData: SharedEntryFields
 }) {
-	const common = useTranslations('common')
 	const t = useTranslations('dashboard')
+	const forms = useTranslations('forms')
 	const format = useFormatter()
 	const now = useNow()
 	const locale = useLocale()
@@ -70,9 +70,7 @@ export function EntryCard({
 				})
 			: null
 
-	const addLabel = t('label_add_entry_or_item', {
-		entryOrItem: common(`label_${item}`, { count: 1 }),
-	})
+	const addLabel = forms(`label_add_${type}_item`)
 
 	return (
 		<article aria-labelledby={titleId} className='h-full'>
@@ -182,7 +180,10 @@ export function EntryCard({
 									{dueDateText}
 									<span className='text-muted-foreground'>
 										{' · '}
-										{format.relativeTime(parseDateString(dueDate as string), now)}
+										{format.relativeTime(
+											parseDateString(dueDate as string),
+											now,
+										)}
 									</span>
 								</span>
 							</p>

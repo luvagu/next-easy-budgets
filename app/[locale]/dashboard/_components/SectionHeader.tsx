@@ -13,7 +13,6 @@ export async function SectionHeader({
 	/** Only budgets and loans can be created from the header. */
 	entry?: FormEntryType
 }) {
-	const common = await getTranslations('common')
 	const t = await getTranslations('dashboard')
 
 	return (
@@ -22,11 +21,7 @@ export async function SectionHeader({
 			{entry && (
 				<Button className='group' size='sm' asChild>
 					<Link href={`/dashboard/${entry}/new`}>
-						<span>
-							{t('label_add_entry_or_item', {
-								entryOrItem: common(`label_${entry}`, { count: 1 }),
-							})}
-						</span>
+						<span>{t(`label_add_${entry}`)}</span>
 						<PlusIcon
 							aria-hidden
 							className='size-4 transition-transform group-hover:translate-x-1 motion-reduce:transition-none'

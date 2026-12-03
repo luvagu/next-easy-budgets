@@ -15,6 +15,7 @@ import {
 	updateBudget as updateBudgetDB,
 	createExpense as createExpenseDB,
 	deleteExpense as deleteExpenseDB,
+	deleteExpenses as deleteExpensesDB,
 	updateBudgetExpenses as updateBudgetExpensesDB,
 	moveBudgetExpenses as moveBudgetExpensesDB,
 } from '@/features/budgets/db/budgets'
@@ -205,6 +206,31 @@ export async function deleteExpense({
 	return {
 		error: !isSuccess,
 		message: isSuccess ? t('success_deleting_expense') : errorMessage,
+	}
+}
+
+export async function deleteExpenses({
+	ids,
+	parentId,
+}: {
+	ids: string[]
+	parentId: string
+}) {
+	const { userId } = await auth()
+	const t = await getTranslations('server_messages')
+
+	const errorMessage = t('error_deleting_expense')
+
+	if (userId == null || ids.length === 0) {
+		return { error: true, message: errorMessage }
+	}
+
+	const count = await deleteExpensesDB({ ids, parentId, userId })
+
+	return {
+		error: count === 0,
+		message:
+			count > 0 ? t('success_deleting_expenses', { count }) : errorMessage,
 	}
 }
 

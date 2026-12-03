@@ -13,6 +13,7 @@ import {
 import { LoanEntryForm } from '@/features/shared/components/forms/LoanEntryForm'
 import { BudgetEntryForm } from '@/features/shared/components/forms/BudgetEntryForm'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { AddItemSheetProvider } from '@/features/shared/components/AddItemSheet'
 import { EntryDetailHeader } from '@/features/shared/components/EntryDetailHeader'
 import { EntryItemsSection } from '@/features/shared/components/EntryItemsSection'
 import { EntrySummary } from '@/features/shared/components/EntrySummary'
@@ -64,38 +65,48 @@ export default async function EditEntryPage({
 	// Land on the items when there are some, unless a tab was asked for.
 	const activeTab = tab ?? (items.length > 0 ? TABS.ITEMS : TABS.DETAILS)
 
+	const remaining = isBudget
+		? (budgetData?.availableQuota ?? 0)
+		: (loanData?.dueAmount ?? 0)
+
 	return (
-		<div className='space-y-6'>
-			<EntryDetailHeader type={entry} entryData={entryData} />
-			<EntrySummary type={entry} entryData={entryData} />
-			<Tabs defaultValue={activeTab} className='gap-4'>
-				<TabsList>
-					<TabsTrigger value={TABS.ITEMS}>
-						{t(`tab_${entry}_items`)}
-						<Badge
-							variant={'outline'}
-							className='h-5 min-w-5 rounded-full px-1 font-mono tabular-nums'
-						>
-							{items.length}
-						</Badge>
-					</TabsTrigger>
-					<TabsTrigger value={TABS.DETAILS}>{t('tab_details')}</TabsTrigger>
-				</TabsList>
-				<TabsContent value={TABS.ITEMS}>
-					<EntryItemsSection
-						entryItem={entryItem}
-						parentId={id}
-						total={total}
-						items={items}
-						entries={entries}
-						readOnly={entryData.isArchived}
-					/>
-				</TabsContent>
-				<TabsContent value={TABS.DETAILS}>
-					<EntryDetails budgetData={budgetData} loanData={loanData} />
-				</TabsContent>
-			</Tabs>
-		</div>
+		<AddItemSheetProvider
+			entryItem={entryItem}
+			parentId={id}
+			remaining={remaining}
+		>
+			<div className='space-y-6'>
+				<EntryDetailHeader type={entry} entryData={entryData} />
+				<EntrySummary type={entry} entryData={entryData} />
+				<Tabs defaultValue={activeTab} className='gap-4'>
+					<TabsList>
+						<TabsTrigger value={TABS.ITEMS}>
+							{t(`tab_${entry}_items`)}
+							<Badge
+								variant={'outline'}
+								className='h-5 min-w-5 rounded-full px-1 font-mono tabular-nums'
+							>
+								{items.length}
+							</Badge>
+						</TabsTrigger>
+						<TabsTrigger value={TABS.DETAILS}>{t('tab_details')}</TabsTrigger>
+					</TabsList>
+					<TabsContent value={TABS.ITEMS}>
+						<EntryItemsSection
+							entryItem={entryItem}
+							parentId={id}
+							total={total}
+							items={items}
+							entries={entries}
+							readOnly={entryData.isArchived}
+						/>
+					</TabsContent>
+					<TabsContent value={TABS.DETAILS}>
+						<EntryDetails budgetData={budgetData} loanData={loanData} />
+					</TabsContent>
+				</Tabs>
+			</div>
+		</AddItemSheetProvider>
 	)
 }
 

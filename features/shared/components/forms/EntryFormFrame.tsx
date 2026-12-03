@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { Link } from '@/i18n/navigation'
 import { cn } from '@/lib/utils'
+import { UnsavedChangesGuard } from '../UnsavedChangesGuard'
 
 /**
  * Shared layout of the loan / budget forms: sections on the left, an optional
@@ -22,6 +23,7 @@ export function EntryFormFrame({
 	cancelHref,
 	isPending,
 	showErrorSummary,
+	editState,
 }: {
 	onSubmit: FormEventHandler<HTMLFormElement>
 	children: ReactNode
@@ -31,6 +33,8 @@ export function EntryFormFrame({
 	cancelHref?: string
 	isPending: boolean
 	showErrorSummary: boolean
+	/** Edit flow: unsaved-changes bar and navigation guard. */
+	editState?: { isDirty: boolean; onDiscard: () => void }
 }) {
 	const t = useTranslations('forms')
 	const common = useTranslations('common')
@@ -63,16 +67,36 @@ export function EntryFormFrame({
 			<div
 				className={cn(
 					'flex items-center justify-end gap-2',
-					cancelHref &&
-						'sticky bottom-0 z-10 -mx-1 rounded-md border bg-background/95 p-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 lg:col-span-2',
+					(cancelHref || editState) &&
+						'sticky bottom-0 z-10 rounded-md border bg-background/95 p-3 backdrop-blur supports-[backdrop-filter]:bg-background/80',
+					aside && 'lg:col-span-2',
 				)}
 			>
+				{editState && (
+					<>
+						<UnsavedChangesGuard when={editState.isDirty && !isPending} />
+						<p role='status' className='mr-auto text-sm text-muted-foreground'>
+							{editState.isDirty ? t('label_unsaved_changes') : ''}
+						</p>
+						<Button
+							type='button'
+							variant='ghost'
+							disabled={!editState.isDirty || isPending}
+							onClick={editState.onDiscard}
+						>
+							{t('label_discard')}
+						</Button>
+					</>
+				)}
 				{cancelHref && (
 					<Button asChild variant='ghost'>
 						<Link href={cancelHref}>{common('label_cancel')}</Link>
 					</Button>
 				)}
-				<Button type='submit' disabled={isPending}>
+				<Button
+					type='submit'
+					disabled={isPending || (editState != null && !editState.isDirty)}
+				>
 					{isPending && <Spinner aria-hidden />}
 					{submitLabel}
 				</Button>

@@ -86,7 +86,11 @@
 		"label_create_expense": "Añadir gasto",
 		"hint_installment_remaining": "Deuda restante: {amount}.",
 		"hint_expense_remaining": "Disponible en este presupuesto: {amount}.",
-		"label_pay_remaining": "Pagar el saldo restante"
+		"label_pay_remaining": "Pagar el saldo restante",
+		"label_unsaved_changes": "Tienes cambios sin guardar",
+		"label_discard": "Descartar",
+		"label_add_another": "Añadir otro",
+		"description_add_item_sheet": "Los totales se actualizan al añadirlo."
 	},
 	"modals": {
 		"description_move_items": "Aquí puedes mover {items} a otro {parent}.",
@@ -109,7 +113,12 @@
 		"label_budget": "Presupuesto",
 		"label_expense": "{count, plural, one {Gasto} other {Gastos}}",
 		"label_installment": "{count, plural, one {Cuota} other {Cuotas}}",
-		"label_loan": "Préstamo"
+		"label_loan": "Préstamo",
+		"alert_unsaved_title": "¿Salir sin guardar?",
+		"alert_unsaved_description": "Tienes cambios sin guardar. Si sales ahora se perderán.",
+		"alert_unsaved_stay": "Seguir editando",
+		"alert_unsaved_leave": "Salir sin guardar",
+		"alert_delete_description_items": "Esta acción no se puede deshacer. Se eliminarán permanentemente {count, plural, one {# {singular}} other {# {plural}}}."
 	},
 	"server_messages": {
 		"error_todo_not_unique": "Error: la tarea with nombre={name} ya existe.",
@@ -159,7 +168,9 @@
 		"success_creating_loan": "Préstamo creado",
 		"success_creating_budget": "Presupuesto creado",
 		"success_creating_installment": "Cuota añadida",
-		"success_creating_expense": "Gasto añadido"
+		"success_creating_expense": "Gasto añadido",
+		"success_deleting_installments": "{count, plural, one {Cuota eliminada} other {# cuotas eliminadas}}",
+		"success_deleting_expenses": "{count, plural, one {Gasto eliminado} other {# gastos eliminados}}"
 	},
 	"metadata": {
 		"meta_dashboard_title": "Tablero",
@@ -191,7 +202,6 @@
 		"dashboard_page_title": "Tablero",
 		"get_started_budget": "Comienza a utilizar Cuentas fáciles creando un presupuesto",
 		"get_started_loan": "Comienza a utilizar Cuentas fáciles creando un préstamo",
-		"label_add_entry_or_item": "Añadir {entryOrItem}",
 		"label_archive": "Archivar",
 		"label_unarchive": "Desarchivar",
 		"label_active": "Activos",
@@ -283,7 +293,18 @@
 		"label_view_grid": "Cuadrícula",
 		"label_view_list": "Lista",
 		"label_kpis": "Resumen",
-		"label_back_to_entry": "Volver a {name}"
+		"label_back_to_entry": "Volver a {name}",
+		"label_select_all_rows": "Seleccionar todas las filas",
+		"label_select_row": "Seleccionar {name}",
+		"label_n_selected": "{count} seleccionados",
+		"label_clear_selection": "Quitar selección",
+		"label_move": "Mover",
+		"label_save": "Guardar",
+		"label_archived_readonly": "Esta entrada está archivada. Desarchívala para añadir o editar elementos.",
+		"label_edit_row": "Editar {name}",
+		"label_delete_row": "Eliminar {name}",
+		"label_add_loan": "Añadir préstamo",
+		"label_add_budget": "Añadir presupuesto"
 	},
 	"inventory": {
 		"label_add_item": "Agregar Artículo",

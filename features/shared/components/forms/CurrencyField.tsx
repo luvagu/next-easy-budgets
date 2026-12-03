@@ -8,6 +8,7 @@ export function CurrencyField({
 	onChange,
 	onBlur,
 	id,
+	'aria-label': ariaLabel,
 	'aria-describedby': describedBy,
 	'aria-invalid': invalid,
 }: {
@@ -15,6 +16,7 @@ export function CurrencyField({
 	onChange: (value: number) => void
 	onBlur?: () => void
 	id?: string
+	'aria-label'?: string
 	'aria-describedby'?: string
 	'aria-invalid'?: boolean | 'true' | 'false'
 }) {
@@ -32,6 +34,7 @@ export function CurrencyField({
 				onChange={onChange}
 				onBlur={onBlur}
 				placeholder='0.00'
+				aria-label={ariaLabel}
 				aria-describedby={describedBy}
 				aria-invalid={invalid}
 				className='pl-7'

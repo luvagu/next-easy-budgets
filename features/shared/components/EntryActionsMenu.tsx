@@ -37,6 +37,7 @@ export function EntryActionsMenu({
 }) {
 	const common = useTranslations('common')
 	const t = useTranslations('dashboard')
+	const forms = useTranslations('forms')
 
 	const { id, name, isArchived } = entryData
 
@@ -65,9 +66,7 @@ export function EntryActionsMenu({
 		})
 	}
 
-	const addLabel = t('label_add_entry_or_item', {
-		entryOrItem: common(`label_${item}`, { count: 1 }),
-	})
+	const addLabel = forms(`label_add_${type}_item`)
 
 	return (
 		<AlertDialog>

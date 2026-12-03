@@ -16,6 +16,7 @@ import {
 	updateLoan as updateLoanDB,
 	createInstallment as createInstallmentDB,
 	deleteInstallment as deleteInstallmentDB,
+	deleteInstallments as deleteInstallmentsDB,
 	updateLoanInstallments as updateLoanInstallmentsDB,
 	moveLoanInstallments as moveLoanInstallmentsDB,
 } from '@/features/loans/db/loans'
@@ -214,6 +215,31 @@ export async function deleteInstallment({
 	return {
 		error: !isSuccess,
 		message: isSuccess ? t('success_deleting_installment') : errorMessage,
+	}
+}
+
+export async function deleteInstallments({
+	ids,
+	parentId,
+}: {
+	ids: string[]
+	parentId: string
+}) {
+	const { userId } = await auth()
+	const t = await getTranslations('server_messages')
+
+	const errorMessage = t('error_deleting_installment')
+
+	if (userId == null || ids.length === 0) {
+		return { error: true, message: errorMessage }
+	}
+
+	const count = await deleteInstallmentsDB({ ids, parentId, userId })
+
+	return {
+		error: count === 0,
+		message:
+			count > 0 ? t('success_deleting_installments', { count }) : errorMessage,
 	}
 }
 
