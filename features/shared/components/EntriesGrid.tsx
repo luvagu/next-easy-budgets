@@ -1,69 +1,42 @@
 'use client'
 
-import { Link } from '@/i18n/navigation'
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from '@/components/ui/card'
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuSeparator,
-	DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+import { useState } from 'react'
+import { useLocale, useTranslations } from 'next-intl'
+import { ArchiveIcon, SearchXIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { AlertDialog, AlertDialogTrigger } from '@/components/ui/alert-dialog'
-import {
-	ArchiveIcon,
-	BanknoteArrowDown,
-	BanknoteXIcon,
-	CalendarClockIcon,
-	CircleCheckBigIcon,
-	EllipsisIcon,
-	HandCoinsIcon,
-} from 'lucide-react'
-import {
-	calculateProgressValue,
-	curencyFormatter,
-	getCardClassNameBgColors,
-	getBudgetsSummary,
-	getDueDateStatus,
-	getLoansSummary,
-	getOverdueLoansCount,
-	getPaidLoansCount,
-	isLoanPaid,
-} from '@/lib/utils'
-import {
-	BudgetEntryFields,
-	ENTRY_TYPES,
-	FormEntryType,
-	SharedEntryFields,
-	GridEntriesArray,
-	LoanEntryFields,
-	TABS,
-	LoanTypeTabs,
-} from '@/constants/types'
-import { DeleteEntryAlertDialog } from './DeleteEntryAlertDialog'
-import { EntryProgress } from './EntryProgress'
-import { Progress } from '@/components/ui/progress'
-import { useFormatter, useLocale, useTranslations } from 'next-intl'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { useState, useTransition } from 'react'
-import { Badge } from '@/components/ui/badge'
-import { toast } from 'sonner'
-import { archiveBudget } from '@/features/budgets/actions/budgets'
-import { archiveLoan } from '@/features/loans/actions/loans'
 import {
 	Empty,
+	EmptyContent,
 	EmptyDescription,
 	EmptyHeader,
 	EmptyMedia,
 	EmptyTitle,
 } from '@/components/ui/empty'
+import {
+	ENTRY_TYPES,
+	FormEntryType,
+	GridEntriesArray,
+	LoanTypeTabs,
+	SharedEntryFields,
+	TABS,
+} from '@/constants/types'
+import {
+	BUDGET_STATUSES,
+	EntryStatus,
+	getBudgetStatus,
+	getLoanStatus,
+	getProgressPercent,
+	LOAN_STATUSES,
+	normalizeSearch,
+	sortEntries,
+} from '@/lib/entryStatus'
+import { curencyFormatter } from '@/lib/utils'
+import { EntryCard } from './EntryCard'
+import { EntriesKpiRow, Kpi } from './EntriesKpiRow'
+import { EntriesToolbar, SortKey, StatusFilter } from './EntriesToolbar'
+
+const LOAN_SORTS: SortKey[] = ['urgency', 'due', 'recent', 'name', 'amount']
+const BUDGET_SORTS: SortKey[] = ['urgency', 'recent', 'name', 'amount']
 
 export function EntriesGrid({
 	type,
@@ -80,20 +53,26 @@ export function EntriesGrid({
 	const common = useTranslations('common')
 	const locale = useLocale()
 
-	const [showArchived, setShowArchived] = useState(false)
-
-	const [loanType, setLoanType] = useState<LoanTypeTabs>(
-		selectedLoanTypeTab ?? TABS.FOR,
-	)
-
-	const handleLoanTypeChange = (selectedTab: string) => {
-		setLoanType(selectedTab as LoanTypeTabs)
-		if (handleSelectedLoanTypeTab) handleSelectedLoanTypeTab(selectedTab)
-	}
-
 	const isBudget = type === ENTRY_TYPES.BUDGET
 	const isLoan = type === ENTRY_TYPES.LOAN
 
+	const [showArchived, setShowArchived] = useState(false)
+	const [loanType, setLoanType] = useState<LoanTypeTabs>(
+		selectedLoanTypeTab ?? TABS.FOR,
+	)
+	const [search, setSearch] = useState('')
+	const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+	const [sort, setSort] = useState<SortKey>('urgency')
+
+	const handleLoanTypeChange = (selectedTab: LoanTypeTabs) => {
+		setLoanType(selectedTab)
+		if (handleSelectedLoanTypeTab) handleSelectedLoanTypeTab(selectedTab)
+	}
+
+	const statusOf = (entry: SharedEntryFields): EntryStatus =>
+		isLoan ? getLoanStatus(entry) : getBudgetStatus(entry)
+
+	// ── View (Active | Archived) ─────────────────────────────────────────────
 	const archivedCount = entriesData.filter(entry => entry.isArchived).length
 	const activeCount = entriesData.length - archivedCount
 
@@ -101,227 +80,168 @@ export function EntriesGrid({
 	// archived view, so the view falls back to Active once nothing is archived.
 	const isArchivedView = showArchived && archivedCount > 0
 
-	// Everything below (summary, counts, cards) follows the current view, so
-	// archived entries never count toward the active grand totals.
+	// Everything below (KPIs, counts, cards) follows the current view, so archived
+	// entries never count toward the active totals.
 	const viewEntries = entriesData.filter(
 		entry => !!entry.isArchived === isArchivedView,
 	)
 
-	const budgetsSummary = isBudget
-		? getBudgetsSummary(viewEntries as BudgetEntryFields[])
-		: null
-	const loansSummary = isLoan
-		? getLoansSummary(viewEntries as LoanEntryFields[])
-		: null
+	const loansForCount = isLoan
+		? viewEntries.filter(entry => !entry.isAgainst).length
+		: 0
+	const loansAgainstCount = isLoan
+		? viewEntries.filter(entry => entry.isAgainst).length
+		: 0
 
-	const filteredEntries = isLoan
-		? loanType === TABS.AGAINST
-			? viewEntries.filter(entry => entry.isAgainst)
-			: viewEntries.filter(entry => !entry.isAgainst)
+	// The loan type segment (Receivable | Payable) scopes both KPIs and cards.
+	const scopedEntries = isLoan
+		? viewEntries.filter(entry =>
+				loanType === TABS.AGAINST ? entry.isAgainst : !entry.isAgainst,
+			)
 		: viewEntries
 
-	const loansForCount = (
-		isLoan ? viewEntries.filter(entry => !entry.isAgainst) : []
-	).length
-	const loansAgainstCount = (
-		isLoan ? viewEntries.filter(entry => entry.isAgainst) : []
-	).length
+	// ── KPIs (not affected by search / status filter) ───────────────────────
+	const sum = (pick: (entry: SharedEntryFields) => number | null | undefined) =>
+		scopedEntries.reduce((acc, entry) => acc + (pick(entry) ?? 0), 0)
 
-	const overdueLoansCount = isLoan ? getOverdueLoansCount(filteredEntries) : 0
-	const paidLoansCount = isLoan ? getPaidLoansCount(filteredEntries) : 0
+	const money = (value: number) => curencyFormatter(value, locale)
+	const archivedSuffix = isArchivedView
+		? ` (${t('label_archived').toLowerCase()})`
+		: ''
 
-	const progressValue = calculateProgressValue(
-		isLoan
-			? (loansSummary?.[loanType]?.grandLoansInstallemtsTotal ?? 0)
-			: (budgetsSummary?.grandBudgetsExpensesTotal ?? 0),
-		isLoan
-			? (loansSummary?.[loanType]?.grandLoansTotalDebt ?? 0)
-			: (budgetsSummary?.grandBudgetsTotalQuota ?? 0),
+	const statuses = scopedEntries.map(statusOf)
+	const countOf = (...wanted: EntryStatus[]) =>
+		statuses.filter(status => wanted.includes(status)).length
+
+	let kpis: Kpi[]
+
+	if (isLoan) {
+		const totalDebt = sum(entry => entry.totalDebt)
+		const paid = sum(entry => entry.installmensTotal)
+		const remaining = sum(entry => entry.dueAmount)
+		const overdue = countOf('overdue')
+		const dueSoon = countOf('dueSoon')
+
+		kpis = [
+			{
+				key: 'total',
+				label: t('label_kpi_total_debt') + archivedSuffix,
+				value: money(totalDebt),
+				hint: t('hint_loans_count', { count: scopedEntries.length }),
+			},
+			{
+				key: 'paid',
+				label: t('label_kpi_paid'),
+				value: money(paid),
+				hint: t('hint_percent_of_total', {
+					percent: Math.round(getProgressPercent(paid, totalDebt)),
+				}),
+				tone: 'success',
+			},
+			{
+				key: 'remaining',
+				label: t('label_kpi_remaining'),
+				value: money(remaining),
+			},
+			{
+				key: 'attention',
+				label: t('label_kpi_needs_attention'),
+				value: String(overdue + dueSoon),
+				hint: t('hint_attention_loans', { overdue, soon: dueSoon }),
+				tone: overdue > 0 ? 'danger' : dueSoon > 0 ? 'warning' : 'default',
+			},
+		]
+	} else {
+		const totalQuota = sum(entry => entry.totalQuota)
+		const used = sum(entry => entry.expensesTotal)
+		const available = sum(entry => entry.availableQuota)
+		const over = countOf('over')
+		const warning = countOf('warning')
+
+		kpis = [
+			{
+				key: 'total',
+				label: t('label_kpi_total_quota') + archivedSuffix,
+				value: money(totalQuota),
+				hint: t('hint_budgets_count', { count: scopedEntries.length }),
+			},
+			{
+				key: 'used',
+				label: t('label_kpi_used'),
+				value: money(used),
+				hint: t('hint_percent_of_quota', {
+					percent: Math.round(getProgressPercent(used, totalQuota)),
+				}),
+			},
+			{
+				key: 'available',
+				label: t('label_kpi_available'),
+				value: money(available),
+				tone: available < 0 ? 'danger' : 'success',
+			},
+			{
+				key: 'attention',
+				label: t('label_kpi_needs_attention'),
+				value: String(over + warning),
+				hint: t('hint_attention_budgets', { over, warning }),
+				tone: over > 0 ? 'danger' : warning > 0 ? 'warning' : 'default',
+			},
+		]
+	}
+
+	// ── Search, status filter and sort ───────────────────────────────────────
+	const query = normalizeSearch(search)
+	const hasActiveFilters = query !== '' || statusFilter !== 'all'
+
+	const visibleEntries = sortEntries(
+		scopedEntries.filter(
+			entry =>
+				(query === '' || normalizeSearch(entry.name).includes(query)) &&
+				(statusFilter === 'all' || statusOf(entry) === statusFilter),
+		),
+		sort,
+		isLoan,
 	)
+
+	const clearFilters = () => {
+		setSearch('')
+		setStatusFilter('all')
+	}
 
 	return (
 		<div className='flex flex-col gap-4'>
-			{(archivedCount > 0 || isArchivedView) && (
-				<Tabs
-					value={isArchivedView ? 'archived' : 'active'}
-					onValueChange={value => setShowArchived(value === 'archived')}
-					className='self-end'
-				>
-					<TabsList>
-						<TabsTrigger value='active'>
-							{t('label_active')}
-							<Badge
-								variant={'outline'}
-								className='h-5 min-w-5 rounded-full px-1 font-mono tabular-nums'
-							>
-								{activeCount}
-							</Badge>
-						</TabsTrigger>
-						<TabsTrigger value='archived'>
-							<ArchiveIcon />
-							{t('label_archived')}
-							<Badge
-								variant={'outline'}
-								className='h-5 min-w-5 rounded-full px-1 font-mono tabular-nums'
-							>
-								{archivedCount}
-							</Badge>
-						</TabsTrigger>
-					</TabsList>
-				</Tabs>
-			)}
+			<EntriesKpiRow items={kpis} />
 
-			{isLoan && (
-				<Tabs defaultValue={loanType} onValueChange={handleLoanTypeChange}>
-					<Card className='relative overflow-hidden py-4 px-5 shadow-none rounded-md'>
-						<TabsList className='absolute right-0 -top-[1px] p-0 border shadow-none rounded-md rounded-tl-none rounded-br-none border-t-0 border-r-0 overflow-hidden flex-col sm:flex-row h-auto sm:h-9 *:w-full sm:*:w-fit *:shadow-none *:px-3 *:rounded-none *:data-[state=inactive]:inset-shadow-sm *:text-xs sm:*:text-sm'>
-							<TabsTrigger value={TABS.FOR}>
-								<HandCoinsIcon />
-								{t('label_loan_tab_for')}
-								<Badge
-									variant={'outline'}
-									className='h-5 min-w-5 rounded-full px-1 font-mono tabular-nums'
-								>
-									{loansForCount}
-								</Badge>
-							</TabsTrigger>
-							<TabsTrigger value={TABS.AGAINST}>
-								<BanknoteArrowDown />
-								{t('label_loan_tab_against')}
-								<Badge
-									variant={'outline'}
-									className='h-5 min-w-5 rounded-full px-1 font-mono tabular-nums'
-								>
-									{loansAgainstCount}
-								</Badge>
-							</TabsTrigger>
-						</TabsList>
-						<TabsContent value={loanType} className='space-y-4'>
-							<CardHeader className='p-0'>
-								<CardDescription>
-									{t('label_loan_grand_total')}
-									{isArchivedView && ` (${t('label_archived').toLowerCase()})`}
-								</CardDescription>
-								<CardTitle className='text-lg font-semibold tabular-nums sm:text-xl'>
-									{curencyFormatter(
-										loansSummary?.[loanType].grandLoansTotalDebt as number,
-										locale,
-									)}
-								</CardTitle>
-								{(overdueLoansCount > 0 || paidLoansCount > 0) && (
-									<div className='flex items-center gap-2'>
-										{overdueLoansCount > 0 && (
-											<Badge
-												variant='destructive'
-												className='text-[10px] px-1.5 py-0'
-											>
-												<BanknoteXIcon className='h-3 w-3' />
-												{t('label_loans_overdue', {
-													count: overdueLoansCount,
-												})}
-											</Badge>
-										)}
-										{paidLoansCount > 0 && (
-											<Badge
-												variant='outline'
-												className='text-[10px] px-1.5 py-0 border-green-600 text-green-600'
-											>
-												<CircleCheckBigIcon className='h-3 w-3' />
-												{t('label_loans_paid', {
-													count: paidLoansCount,
-												})}
-											</Badge>
-										)}
-									</div>
-								)}
-							</CardHeader>
-							<CardContent className='p-0 space-y-4'>
-								<div className='grid grid-cols-2 gap-4'>
-									<div className='flex items-center gap-2 text-sm'>
-										<span className='text-sm'>
-											{t('label_loan_total_paid')}
-										</span>
-										<div className='bg-muted rounded-md px-2 py-1 text-center text-sm'>
-											{curencyFormatter(
-												loansSummary?.[loanType]
-													.grandLoansInstallemtsTotal as number,
-												locale,
-											)}
-										</div>
-									</div>
-									<div className='flex items-center justify-end gap-2 text-sm'>
-										<span className='text-sm'>{t('label_loan_total_due')}</span>
-										<div className='bg-muted rounded-md px-2 py-1 text-center text-sm'>
-											{curencyFormatter(
-												loansSummary?.[loanType]
-													.grandLoansDueAmoutTotal as number,
-												locale,
-											)}
-										</div>
-									</div>
-								</div>
-								<Progress
-									value={progressValue}
-									className={`h-3`}
-									indicatorClassName='bg-lime-400'
-								/>
-							</CardContent>
-						</TabsContent>
-					</Card>
-				</Tabs>
-			)}
+			<EntriesToolbar
+				loanType={isLoan ? loanType : undefined}
+				onLoanTypeChange={isLoan ? handleLoanTypeChange : undefined}
+				loansForCount={loansForCount}
+				loansAgainstCount={loansAgainstCount}
+				showArchivedControl={archivedCount > 0 || isArchivedView}
+				isArchivedView={isArchivedView}
+				onArchivedViewChange={setShowArchived}
+				activeCount={activeCount}
+				archivedCount={archivedCount}
+				search={search}
+				onSearchChange={setSearch}
+				status={statusFilter}
+				onStatusChange={setStatusFilter}
+				statusOptions={isLoan ? LOAN_STATUSES : BUDGET_STATUSES}
+				sort={sort}
+				onSortChange={setSort}
+				sortOptions={isBudget ? BUDGET_SORTS : LOAN_SORTS}
+				hasActiveFilters={hasActiveFilters}
+				onClearFilters={clearFilters}
+				resultsCount={visibleEntries.length}
+			/>
 
-			{isBudget && (
-				<Card className='py-4 px-5 gap-4 shadow-none rounded-md'>
-					<CardHeader className='p-0'>
-						<CardDescription>
-							{t('label_budget_grand_total')}
-							{isArchivedView && ` (${t('label_archived').toLowerCase()})`}
-						</CardDescription>
-						<CardTitle className='text-lg font-semibold tabular-nums sm:text-xl'>
-							{curencyFormatter(
-								budgetsSummary?.grandBudgetsTotalQuota ?? 0,
-								locale,
-							)}
-						</CardTitle>
-					</CardHeader>
-					<CardContent className='p-0 space-y-4'>
-						<div className='grid grid-cols-2 gap-4'>
-							<div className='flex items-center gap-2 text-sm'>
-								<span className='text-sm'>{t('label_budget_total_used')}</span>
-								<div className='bg-muted rounded-md px-2 py-1 text-center text-sm'>
-									{curencyFormatter(
-										budgetsSummary?.grandBudgetsExpensesTotal ?? 0,
-										locale,
-									)}
-								</div>
-							</div>
-							<div className='flex items-center justify-end gap-2 text-sm'>
-								<span className='text-sm'>
-									{t('label_budget_total_available')}
-								</span>
-								<div className='bg-muted rounded-md px-2 py-1 text-center text-sm'>
-									{curencyFormatter(
-										budgetsSummary?.grandBudgetsAvailableQuota ?? 0,
-										locale,
-									)}
-								</div>
-							</div>
-						</div>
-						<Progress
-							value={progressValue}
-							className={`h-3`}
-							indicatorClassName='bg-lime-400'
-						/>
-					</CardContent>
-				</Card>
+			{visibleEntries.length > 0 && (
+				<div className='grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3'>
+					{visibleEntries.map(entry => (
+						<EntryCard key={entry.id} type={type} entryData={entry} />
+					))}
+				</div>
 			)}
-
-			<div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4'>
-				{filteredEntries.map(entry => (
-					<EntryCard key={entry.id} type={type} entryData={entry} />
-				))}
-			</div>
 
 			{viewEntries.length === 0 && (
 				<Empty>
@@ -345,170 +265,25 @@ export function EntriesGrid({
 					</EmptyHeader>
 				</Empty>
 			)}
+
+			{viewEntries.length > 0 && visibleEntries.length === 0 && (
+				<Empty>
+					<EmptyHeader>
+						<EmptyMedia variant='icon'>
+							<SearchXIcon />
+						</EmptyMedia>
+						<EmptyTitle>{t('title_no_results')}</EmptyTitle>
+						<EmptyDescription>{t('description_no_results')}</EmptyDescription>
+					</EmptyHeader>
+					{hasActiveFilters && (
+						<EmptyContent>
+							<Button variant='outline' onClick={clearFilters}>
+								{t('label_clear_filters')}
+							</Button>
+						</EmptyContent>
+					)}
+				</Empty>
+			)}
 		</div>
-	)
-}
-
-function EntryCard({
-	type,
-	entryData,
-}: {
-	type: FormEntryType
-	entryData: SharedEntryFields
-}) {
-	const common = useTranslations('common')
-	const t = useTranslations('dashboard')
-	const format = useFormatter()
-
-	const { id, name, bgColor, dueDate, isArchived } = entryData
-
-	const isLoan = type === ENTRY_TYPES.LOAN
-	const item = isLoan ? ENTRY_TYPES.INSTALLMENT : ENTRY_TYPES.EXPENSE
-	const isPaid = isLoan && isLoanPaid(entryData)
-
-	const { isOverdue, isDueToday } = getDueDateStatus(dueDate)
-
-	// Budgets can always be archived; loans only once fully paid (the server
-	// enforces the same rule).
-	const canArchive = !isArchived && (!isLoan || isPaid)
-
-	const [isArchivePending, startArchiveTransition] = useTransition()
-
-	const onToggleArchive = () => {
-		const nextArchived = !isArchived
-
-		startArchiveTransition(async () => {
-			const response = isLoan
-				? await archiveLoan(id, nextArchived)
-				: await archiveBudget(id, nextArchived)
-
-			if (response.error) {
-				toast.error(response.message, {
-					description: response.reason,
-				})
-			} else {
-				toast.success(response.message)
-			}
-		})
-	}
-
-	return (
-		<Card
-			className={`${getCardClassNameBgColors(bgColor)} py-4 gap-3 shadow-none rounded-md`}
-		>
-			<CardHeader className='px-5'>
-				<div className='flex gap-2 justify-between items-center'>
-					<CardTitle>
-						<Link href={`/dashboard/${type}/${id}/edit`}>{name}</Link>
-					</CardTitle>
-					<AlertDialog>
-						<DropdownMenu>
-							<DropdownMenuTrigger asChild>
-								<Button variant='outline' className='size-8 p-0'>
-									<div className='sr-only'>Action Menu</div>
-									<EllipsisIcon className='size-4' />
-								</Button>
-							</DropdownMenuTrigger>
-							<DropdownMenuContent>
-								<DropdownMenuItem>
-									<Link
-										href={`/dashboard/${type}/${id}/edit`}
-										className='inline-flex w-full h-full'
-									>
-										{t('label_edit')}
-									</Link>
-								</DropdownMenuItem>
-								<DropdownMenuItem>
-									<Link
-										href={`/dashboard/${type}/${id}/edit?tab=${TABS.ITEMS}`}
-										className='inline-flex w-full h-full'
-									>
-										{t('label_view_items', {
-											items: common(`label_${item}`, {
-												count: 0,
-											}),
-										})}
-									</Link>
-								</DropdownMenuItem>
-								<DropdownMenuItem>
-									<Link
-										href={`/dashboard/${type}/${id}/${item}/new`}
-										className='inline-flex w-full h-full'
-									>
-										{t('label_add_entry_or_item', {
-											entryOrItem: common(`label_${item}`, {
-												count: 1,
-											}),
-										})}
-									</Link>
-								</DropdownMenuItem>
-								<DropdownMenuSeparator />
-								{(canArchive || isArchived) && (
-									<DropdownMenuItem
-										disabled={isArchivePending}
-										onSelect={onToggleArchive}
-									>
-										{isArchived ? t('label_unarchive') : t('label_archive')}
-									</DropdownMenuItem>
-								)}
-								<AlertDialogTrigger asChild>
-									<DropdownMenuItem variant='destructive'>
-										{t('label_delete')}
-									</DropdownMenuItem>
-								</AlertDialogTrigger>
-							</DropdownMenuContent>
-						</DropdownMenu>
-						<DeleteEntryAlertDialog type={type} id={id} />
-					</AlertDialog>
-				</div>
-				{(isArchived || (isLoan && isPaid)) && (
-					<CardDescription className='flex items-center gap-1.5'>
-						{isArchived && (
-							<Badge variant='secondary' className='text-[10px] px-1.5 py-0'>
-								<ArchiveIcon className='h-3 w-3' />
-								{t('label_archived')}
-							</Badge>
-						)}
-						{isLoan && isPaid && (
-							<Badge
-								variant='outline'
-								className='text-[10px] px-1.5 py-0 border-green-600 text-green-600'
-							>
-								<CircleCheckBigIcon className='h-3 w-3' />
-								{t('label_loan_paid')}
-							</Badge>
-						)}
-					</CardDescription>
-				)}
-				{isLoan && !isPaid && dueDate && (
-					<CardDescription
-						className={`flex items-center gap-1.5 ${
-							isOverdue
-								? 'text-destructive'
-								: isDueToday
-									? 'text-amber-600 dark:text-amber-500'
-									: 'text-secondary-foreground'
-						}`}
-					>
-						<CalendarClockIcon className='h-4 w-4' />
-						<span>
-							{t('label_loan_due_date', {
-								date: format.dateTime(new Date(dueDate), {
-									year: 'numeric',
-									month: 'short',
-									day: 'numeric',
-								}),
-							})}
-						</span>
-						{isOverdue && (
-							<Badge variant='destructive' className='text-[10px] px-1.5 py-0'>
-								{t('label_loan_overdue')}
-							</Badge>
-						)}
-					</CardDescription>
-				)}
-			</CardHeader>
-			<EntryProgress type={type} entryData={entryData} />
-		</Card>
 	)
 }

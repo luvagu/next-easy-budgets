@@ -16,7 +16,7 @@ export default function DashboardLayout({
 	return (
 		<div className='bg-accent min-h-screen'>
 			<NavBar />
-			<div className='container mx-auto py-6 px-4 sm:px-0'>{children}</div>
+			<main className='container mx-auto py-6 px-4 sm:px-0'>{children}</main>
 		</div>
 	)
 }
