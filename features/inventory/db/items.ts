@@ -10,10 +10,8 @@ import {
 	desc,
 	eq,
 	gte,
-	gt,
 	inArray,
 	notInArray,
-	lte,
 	sql,
 	count,
 } from 'drizzle-orm'
@@ -25,6 +23,8 @@ import {
 	revalidateInventoryCache,
 } from './cache'
 import { getPgErrorCode, PG_UNDEFINED_FUNCTION } from '../lib/pgError'
+import { recordMovements } from './movements'
+import { randomUUID } from 'node:crypto'
 import {
 	LOW_STOCK_THRESHOLD,
 	type StockCounts,
@@ -36,10 +36,22 @@ import {
 export async function createItem(
 	data: typeof InventoryItemsTable.$inferInsert,
 ) {
-	const [newItem] = await db
+	const id = data.id ?? randomUUID()
+	const insert = db
 		.insert(InventoryItemsTable)
-		.values(data)
+		.values({ ...data, id })
 		.returning()
+
+	// Starting stock is the first line of the item's history
+	const [[newItem]] =
+		(data.stockQty ?? 0) > 0
+			? await db.batch([
+					insert,
+					recordMovements(data.clerkUserId, [
+						{ itemId: id, delta: data.stockQty ?? 0, reason: 'opening' },
+					]),
+				])
+			: [await insert]
 
 	revalidateInventoryCache({ id: newItem.id, userId: data.clerkUserId })
 
@@ -117,7 +129,7 @@ export async function deleteItems({
 	ids: string[]
 	userId: string
 }) {
-	if (ids.length === 0) return { deleted: 0, skipped: 0 }
+	if (ids.length === 0) return { deleted: 0, skipped: 0, skippedIds: [] }
 
 	const sold = await db
 		.selectDistinct({ itemId: SaleLineItemsTable.itemId })
@@ -138,7 +150,39 @@ export async function deleteItems({
 		revalidateInventoryCache({ id: deletable[0], userId })
 	}
 
-	return { deleted: deletable.length, skipped: ids.length - deletable.length }
+	return {
+		deleted: deletable.length,
+		skipped: ids.length - deletable.length,
+		/** Items kept because they have sales (the caller can offer to archive). */
+		skippedIds: ids.filter(id => soldIds.has(id)),
+	}
+}
+
+/** Archives or restores several items. Returns how many changed. */
+export async function setItemsArchived({
+	ids,
+	archived,
+	userId,
+}: {
+	ids: string[]
+	archived: boolean
+	userId: string
+}) {
+	if (ids.length === 0) return 0
+
+	const { rowCount } = await db
+		.update(InventoryItemsTable)
+		.set({ isArchived: archived })
+		.where(
+			and(
+				inArray(InventoryItemsTable.id, ids),
+				eq(InventoryItemsTable.clerkUserId, userId),
+			),
+		)
+
+	revalidateInventoryCache({ id: ids[0], userId })
+
+	return rowCount ?? 0
 }
 
 /** Moves several items to a category (both must belong to the user). */
@@ -188,6 +232,9 @@ export async function getItemById({
 	})
 }
 
+/** SQL: the low-stock threshold of a row (its reorder level, else the default). */
+const lowLevelSql = sql`COALESCE(${InventoryItemsTable.reorderLevel}, ${LOW_STOCK_THRESHOLD})`
+
 export type ItemFilters = {
 	categoryId?: string
 	brand?: string
@@ -196,17 +243,26 @@ export type ItemFilters = {
 	stock?: StockFilter
 	/** Only these items (the sale basket). */
 	ids?: string[]
+	/**
+	 * `true` lists only archived items; otherwise archived ones are left out.
+	 * `'any'` (explicit ids only) matches both, so archived items can be
+	 * restored or deleted by id.
+	 */
+	archived?: boolean | 'any'
 }
 
 /** WHERE clause shared by the list, the tab counts and bulk selections. */
 function buildItemConditions(
 	userId: string,
-	{ categoryId, brand, search, stock, ids }: ItemFilters,
+	{ categoryId, brand, search, stock, ids, archived }: ItemFilters,
 	useUnaccent: boolean,
 	withStock = true,
 ) {
 	const term = search?.trim() ?? ''
 	const conditions = [eq(InventoryItemsTable.clerkUserId, userId)]
+	if (archived !== 'any') {
+		conditions.push(eq(InventoryItemsTable.isArchived, archived === true))
+	}
 
 	if (ids) {
 		// An empty list matches nothing (inArray with [] is invalid SQL)
@@ -219,8 +275,7 @@ function buildItemConditions(
 	}
 	if (withStock && stock === 'low') {
 		conditions.push(
-			gt(InventoryItemsTable.stockQty, 0),
-			lte(InventoryItemsTable.stockQty, LOW_STOCK_THRESHOLD),
+			sql`(${InventoryItemsTable.stockQty} > 0 AND ${InventoryItemsTable.stockQty} <= ${lowLevelSql})`,
 		)
 	}
 	if (categoryId) {
@@ -236,8 +291,8 @@ function buildItemConditions(
 		// the search still works, just accent-sensitive.
 		conditions.push(
 			useUnaccent
-				? sql`(unaccent(${InventoryItemsTable.name}) ILIKE unaccent(${pattern}) OR unaccent(COALESCE(${InventoryItemsTable.brand}, '')) ILIKE unaccent(${pattern}))`
-				: sql`(${InventoryItemsTable.name} ILIKE ${pattern} OR COALESCE(${InventoryItemsTable.brand}, '') ILIKE ${pattern})`,
+				? sql`(unaccent(${InventoryItemsTable.name}) ILIKE unaccent(${pattern}) OR unaccent(COALESCE(${InventoryItemsTable.brand}, '')) ILIKE unaccent(${pattern}) OR COALESCE(${InventoryItemsTable.sku}, '') ILIKE ${pattern})`
+				: sql`(${InventoryItemsTable.name} ILIKE ${pattern} OR COALESCE(${InventoryItemsTable.brand}, '') ILIKE ${pattern} OR COALESCE(${InventoryItemsTable.sku}, '') ILIKE ${pattern})`,
 		)
 	}
 
@@ -260,7 +315,11 @@ export async function getItemsBySelection(
 	const run = async (useUnaccent: boolean) => {
 		const base =
 			'ids' in selection
-				? buildItemConditions(userId, { ids: selection.ids }, useUnaccent)
+				? buildItemConditions(
+						userId,
+						{ ids: selection.ids, archived: 'any' },
+						useUnaccent,
+					)
 				: buildItemConditions(userId, selection.filters, useUnaccent)
 		const excluded = 'ids' in selection ? [] : selection.excludedIds
 		const where =
@@ -305,6 +364,7 @@ export async function getItemsByUser(
 		search,
 		stock,
 		ids,
+		archived,
 		sortBy,
 		sortDir = 'asc',
 	}: {
@@ -317,6 +377,8 @@ export async function getItemsByUser(
 		stock?: StockFilter
 		/** Only these items (the sale basket). */
 		ids?: string[]
+		/** Only archived items (default: only the others). */
+		archived?: boolean
 		sortBy?: ItemSortKey
 		sortDir?: 'asc' | 'desc'
 	} = {},
@@ -331,7 +393,7 @@ export async function getItemsByUser(
 	const buildConditions = (useUnaccent: boolean, withStock = true) =>
 		buildItemConditions(
 			userId,
-			{ categoryId, brand, search: term, stock, ids },
+			{ categoryId, brand, search: term, stock, ids, archived },
 			useUnaccent,
 			withStock,
 		)
@@ -352,7 +414,7 @@ export async function getItemsByUser(
 
 	const run = async (useUnaccent: boolean) => {
 		const where = buildConditions(useUnaccent)
-		const [items, countResult, stockRows] = await Promise.all([
+		const [items, countResult, stockRows, archivedRows] = await Promise.all([
 			db.query.InventoryItemsTable.findMany({
 				where,
 				with: { category: true },
@@ -365,17 +427,38 @@ export async function getItemsByUser(
 			db
 				.select({
 					all: count(),
-					low: sql<number>`count(*) filter (where ${InventoryItemsTable.stockQty} > 0 and ${InventoryItemsTable.stockQty} <= ${LOW_STOCK_THRESHOLD})`,
+					low: sql<number>`count(*) filter (where ${InventoryItemsTable.stockQty} > 0 and ${InventoryItemsTable.stockQty} <= ${lowLevelSql})`,
 					out: sql<number>`count(*) filter (where ${InventoryItemsTable.stockQty} = 0)`,
 				})
 				.from(InventoryItemsTable)
-				.where(buildConditions(useUnaccent, false)),
+				.where(
+					// Always the active items, also while the Archived tab is open
+					buildItemConditions(
+						userId,
+						{ categoryId, brand, search: term, ids, archived: false },
+						useUnaccent,
+						false,
+					),
+				),
+			// Archived items that match the same filters (the "Archived" tab)
+			db
+				.select({ count: count() })
+				.from(InventoryItemsTable)
+				.where(
+					buildItemConditions(
+						userId,
+						{ categoryId, brand, search: term, archived: true },
+						useUnaccent,
+						false,
+					),
+				),
 		])
 
 		const stockCounts: StockCounts = {
 			all: stockRows[0].all,
 			low: Number(stockRows[0].low),
 			out: Number(stockRows[0].out),
+			archived: archivedRows[0].count,
 		}
 
 		return { items, totalCount: countResult[0].count, stockCounts }
@@ -533,7 +616,7 @@ export async function addStock({
 		THEN round((((${InventoryItemsTable.baseCostUsd} * ${InventoryItemsTable.stockQty}) + (${newCostPerUnit}::double precision * ${addedQty}::int)) / ${newQty})::numeric, 4)
 		ELSE ${newCostPerUnit}::numeric END)`
 
-	const updated = await db
+	const update = db
 		.update(InventoryItemsTable)
 		.set({
 			stockQty: sql`${newQty}`,
@@ -547,6 +630,14 @@ export async function addStock({
 			),
 		)
 		.returning({ id: InventoryItemsTable.id })
+
+	// The movement reads the stock the update left (same batch, right after)
+	const [updated] = await db.batch([
+		update,
+		recordMovements(userId, [
+			{ itemId: id, delta: addedQty, reason: 'restock' },
+		]),
+	])
 
 	if (updated.length === 0) throw new Error('Item not found')
 
@@ -633,6 +724,7 @@ export async function getTotalInventoryValue(userId: string) {
 		.where(
 			and(
 				eq(InventoryItemsTable.clerkUserId, userId),
+				eq(InventoryItemsTable.isArchived, false),
 				sql`${InventoryItemsTable.stockQty} > 0`,
 			),
 		)
@@ -692,6 +784,7 @@ export async function getProjectedRevenue(userId: string) {
 		.where(
 			and(
 				eq(InventoryItemsTable.clerkUserId, userId),
+				eq(InventoryItemsTable.isArchived, false),
 				sql`${InventoryItemsTable.stockQty} > 0`,
 			),
 		)
@@ -730,8 +823,8 @@ export async function getLowStockCount(userId: string) {
 		.where(
 			and(
 				eq(InventoryItemsTable.clerkUserId, userId),
-				gt(InventoryItemsTable.stockQty, 0),
-				lte(InventoryItemsTable.stockQty, LOW_STOCK_THRESHOLD),
+				eq(InventoryItemsTable.isArchived, false),
+				sql`(${InventoryItemsTable.stockQty} > 0 AND ${InventoryItemsTable.stockQty} <= ${lowLevelSql})`,
 			),
 		)
 

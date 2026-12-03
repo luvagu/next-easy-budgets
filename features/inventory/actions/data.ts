@@ -9,6 +9,7 @@ import {
 	type ItemSelection,
 } from '../db/items'
 import { ItemSelectionSchema } from '../schemas/inventory'
+import { getItemMovements } from '../db/movements'
 import { getCategoriesByUser } from '../db/categories'
 import { MAX_SALE_ITEMS, type StockFilter } from '../lib/stock'
 
@@ -19,6 +20,7 @@ export async function fetchInventoryData(filters?: {
 	brand?: string
 	search?: string
 	stock?: string
+	archived?: boolean
 	ids?: string[]
 	limit?: number
 	offset?: number
@@ -44,6 +46,7 @@ export async function fetchInventoryData(filters?: {
 					brand: filters?.brand,
 					search: filters?.search,
 					stock,
+					archived: filters?.archived === true,
 					ids,
 					limit: filters?.limit,
 					offset: filters?.offset,
@@ -122,6 +125,25 @@ export async function fetchSelectedItems(
 	} catch (error) {
 		// eslint-disable-next-line no-console
 		console.error('@@ fetchSelectedItems error:', error)
+
+		return { ok: false as const }
+	}
+}
+
+/** Stock history of one item, newest first. */
+export async function fetchItemMovements(itemId: string) {
+	const { userId } = await auth()
+	if (userId == null || typeof itemId !== 'string') {
+		return { ok: false as const }
+	}
+
+	try {
+		const movements = await getItemMovements(userId, itemId)
+
+		return { ok: true as const, movements }
+	} catch (error) {
+		// eslint-disable-next-line no-console
+		console.error('@@ fetchItemMovements error:', error)
 
 		return { ok: false as const }
 	}

@@ -15,6 +15,7 @@ export const ItemSelectionSchema = z.union([
 			brand: z.string().max(200).optional(),
 			search: z.string().max(200).optional(),
 			stock: z.enum(['low', 'out']).optional(),
+			archived: z.boolean().optional(),
 		}),
 		excludedIds: z.array(IdSchema).max(MAX_BULK_ITEMS),
 	}),
@@ -49,6 +50,9 @@ export const getInventoryItemSchema = ({
 			initialStock: z.number().int().nonnegative(),
 			comboQtyThreshold: z.number().int().positive().optional(),
 			comboPriceUsd: z.number().positive().optional(),
+			sku: z.string().trim().max(64).optional(),
+			/** Low-stock threshold of this item (blank uses the default). */
+			reorderLevel: z.number().int().min(0).max(100000).optional(),
 		})
 		.refine(
 			data => {
@@ -96,6 +100,16 @@ export const getAddStockSchema = (message = 'Required') =>
 	})
 
 export type AddStockSchema = ReturnType<typeof getAddStockSchema>
+
+// ─── Stock adjustment (count correction) ────────────────────────
+
+export const getAdjustStockSchema = (message = 'Required') =>
+	z.object({
+		newQty: z.number().int().nonnegative(message),
+		note: z.string().trim().max(200).optional(),
+	})
+
+export type AdjustStockSchema = ReturnType<typeof getAdjustStockSchema>
 
 // ─── Register Sale (Invoice) ────────────────────────────────────
 

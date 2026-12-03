@@ -15,6 +15,7 @@ export function itemsToCsv(
 	items: InventoryItemWithCategory[],
 	headers: {
 		name: string
+		sku: string
 		brand: string
 		category: string
 		unit: string
@@ -27,6 +28,7 @@ export function itemsToCsv(
 	const rows: (string | number | null)[][] = [
 		[
 			headers.name,
+			headers.sku,
 			headers.brand,
 			headers.category,
 			headers.unit,
@@ -37,6 +39,7 @@ export function itemsToCsv(
 		],
 		...items.map(item => [
 			item.name,
+			item.sku,
 			item.brand,
 			item.category.name,
 			item.unit,

@@ -11,6 +11,8 @@ import {
 	DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import {
+	ArchiveIcon,
+	ArchiveRestoreIcon,
 	DownloadIcon,
 	ShoppingCartIcon,
 	TagIcon,
@@ -28,6 +30,8 @@ export function BulkBar({
 	categories,
 	onAddToSale,
 	onMoveToCategory,
+	showArchived,
+	onArchive,
 	onExport,
 	onDelete,
 	onClear,
@@ -41,6 +45,9 @@ export function BulkBar({
 	categories: InventoryCategory[]
 	onAddToSale: () => void
 	onMoveToCategory: (categoryId: string) => void
+	/** Archived tab: the archive action becomes Restore. */
+	showArchived: boolean
+	onArchive: () => void
 	onExport: () => void
 	onDelete: () => void
 	onClear: () => void
@@ -103,6 +110,14 @@ export function BulkBar({
 					))}
 				</DropdownMenuContent>
 			</DropdownMenu>
+			<Button size='sm' variant='outline' disabled={isBusy} onClick={onArchive}>
+				{showArchived ? (
+					<ArchiveRestoreIcon className='size-3.5' aria-hidden />
+				) : (
+					<ArchiveIcon className='size-3.5' aria-hidden />
+				)}
+				{showArchived ? t('label_bulk_restore') : t('label_bulk_archive')}
+			</Button>
 			<Button size='sm' variant='outline' disabled={isBusy} onClick={onExport}>
 				<DownloadIcon className='size-3.5' aria-hidden />
 				{t('label_bulk_export')}

@@ -78,6 +78,8 @@ export function ItemFormDialog({
 			initialStock: 0,
 			comboQtyThreshold: undefined,
 			comboPriceUsd: undefined,
+			sku: '',
+			reorderLevel: undefined,
 		},
 	})
 
@@ -106,6 +108,8 @@ export function ItemFormDialog({
 							initialStock: 0,
 							comboQtyThreshold: editItem.comboQtyThreshold ?? undefined,
 							comboPriceUsd: editItem.comboPriceUsd ?? undefined,
+							sku: editItem.sku ?? '',
+							reorderLevel: editItem.reorderLevel ?? undefined,
 						}
 					: {
 							name: '',
@@ -118,6 +122,8 @@ export function ItemFormDialog({
 							initialStock: 0,
 							comboQtyThreshold: undefined,
 							comboPriceUsd: undefined,
+							sku: '',
+							reorderLevel: undefined,
 						},
 			)
 		}
@@ -272,6 +278,60 @@ export function ItemFormDialog({
 										)}
 									/>
 								)}
+							</div>
+
+							{/* SKU & Reorder level */}
+							<div className='grid grid-cols-1 sm:grid-cols-2 gap-3 items-baseline'>
+								<FormField
+									control={form.control}
+									name='sku'
+									render={({ field }) => (
+										<FormItem>
+											<FormLabel>{t('label_sku')}</FormLabel>
+											<FormControl>
+												<Input
+													placeholder={t('label_sku_placeholder')}
+													autoComplete='off'
+													{...field}
+													value={field.value ?? ''}
+												/>
+											</FormControl>
+											<FormMessage />
+										</FormItem>
+									)}
+								/>
+								<FormField
+									control={form.control}
+									name='reorderLevel'
+									render={({ field }) => (
+										<FormItem>
+											<FormLabel>{t('label_reorder_level')}</FormLabel>
+											<FormControl>
+												<Input
+													type='number'
+													inputMode='numeric'
+													min={0}
+													max={100000}
+													step={1}
+													placeholder={t('label_reorder_level_placeholder')}
+													value={field.value ?? ''}
+													onBlur={field.onBlur}
+													onChange={event =>
+														field.onChange(
+															event.target.value === ''
+																? undefined
+																: Number(event.target.value),
+														)
+													}
+												/>
+											</FormControl>
+											<p className='text-xs text-muted-foreground'>
+												{t('label_reorder_level_hint')}
+											</p>
+											<FormMessage />
+										</FormItem>
+									)}
+								/>
 							</div>
 
 							{/* Cost · Margin · Sale Price — three-way reactive fields */}
