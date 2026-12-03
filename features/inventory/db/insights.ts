@@ -102,6 +102,7 @@ export async function getInventoryInsights(
 			.where(
 				and(
 					eq(InventoryItemsTable.clerkUserId, userId),
+					eq(InventoryItemsTable.isArchived, false),
 					sql`${InventoryItemsTable.stockQty} > 0`,
 					sql`${InventoryItemsTable.createdAt} < ${deadSince}`,
 					sql`NOT EXISTS (
