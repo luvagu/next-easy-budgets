@@ -7,6 +7,8 @@
 		"build": "next build",
 		"start": "next start",
 		"lint": "eslint",
+		"format": "prettier --write .",
+		"format:check": "prettier --check .",
 		"db:generate": "drizzle-kit generate",
 		"db:migrate": "drizzle-kit migrate",
 		"db:studio": "drizzle-kit studio",
@@ -71,6 +73,7 @@
 		"drizzle-kit": "^0.31.11",
 		"eslint": "^9.39.5",
 		"eslint-config-next": "^16.5.0",
+		"prettier": "3.10.1",
 		"tailwindcss": "^4.3.5",
 		"tsx": "^4.23.15",
 		"typescript": "^5.9.2"
