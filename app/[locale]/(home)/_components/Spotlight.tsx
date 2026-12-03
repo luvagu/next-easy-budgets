@@ -50,7 +50,7 @@ export async function Spotlight() {
 							<li key={point} className='flex items-center gap-2'>
 								<CheckIcon
 									aria-hidden
-									className='size-4 shrink-0 text-emerald-600 dark:text-emerald-400'
+									className='size-4 shrink-0 text-emerald-700 dark:text-[#6dd48d]'
 								/>
 								{point}
 							</li>

@@ -266,7 +266,7 @@ export function InventoryTable({
 				<Button
 					size='sm'
 					variant='outline'
-					className='text-orange-700 dark:text-orange-500'
+					className='text-orange-700 dark:text-orange-300'
 					onClick={() => setCalcOpen(true)}
 				>
 					<CalculatorIcon className='size-3.5' />

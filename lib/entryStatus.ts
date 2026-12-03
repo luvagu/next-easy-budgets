@@ -83,39 +83,39 @@ export const STATUS_STYLES: Record<
 > = {
 	paid: {
 		badge:
-			'border-green-600/40 text-green-700 dark:border-green-400/40 dark:text-green-400',
-		bar: 'bg-green-600 dark:bg-green-400',
-		text: 'text-green-700 dark:text-green-400',
+			'border-green-600/40 text-green-700 dark:border-[#6dd48d]/40 dark:text-[#6dd48d]',
+		bar: 'bg-green-600 dark:bg-[#6dd48d]',
+		text: 'text-green-700 dark:text-[#6dd48d]',
 	},
 	healthy: {
 		badge:
-			'border-green-600/40 text-green-700 dark:border-green-400/40 dark:text-green-400',
-		bar: 'bg-green-600 dark:bg-green-400',
-		text: 'text-green-700 dark:text-green-400',
+			'border-green-600/40 text-green-700 dark:border-[#6dd48d]/40 dark:text-[#6dd48d]',
+		bar: 'bg-green-600 dark:bg-[#6dd48d]',
+		text: 'text-green-700 dark:text-[#6dd48d]',
 	},
 	overdue: {
 		badge:
-			'border-red-600/40 text-red-700 dark:border-red-400/40 dark:text-red-400',
-		bar: 'bg-red-600 dark:bg-red-400',
-		text: 'text-red-700 dark:text-red-400',
+			'border-red-600/40 text-red-700 dark:border-[#f88684]/40 dark:text-[#f88684]',
+		bar: 'bg-red-600 dark:bg-[#f88684]',
+		text: 'text-red-700 dark:text-[#f88684]',
 	},
 	over: {
 		badge:
-			'border-red-600/40 text-red-700 dark:border-red-400/40 dark:text-red-400',
-		bar: 'bg-red-600 dark:bg-red-400',
-		text: 'text-red-700 dark:text-red-400',
+			'border-red-600/40 text-red-700 dark:border-[#f88684]/40 dark:text-[#f88684]',
+		bar: 'bg-red-600 dark:bg-[#f88684]',
+		text: 'text-red-700 dark:text-[#f88684]',
 	},
 	dueSoon: {
 		badge:
-			'border-amber-600/40 text-amber-700 dark:border-amber-400/40 dark:text-amber-400',
-		bar: 'bg-amber-600 dark:bg-amber-400',
-		text: 'text-amber-700 dark:text-amber-400',
+			'border-amber-600/40 text-amber-700 dark:border-[#ebbd57]/40 dark:text-[#ebbd57]',
+		bar: 'bg-amber-600 dark:bg-[#ebbd57]',
+		text: 'text-amber-700 dark:text-[#ebbd57]',
 	},
 	warning: {
 		badge:
-			'border-amber-600/40 text-amber-700 dark:border-amber-400/40 dark:text-amber-400',
-		bar: 'bg-amber-600 dark:bg-amber-400',
-		text: 'text-amber-700 dark:text-amber-400',
+			'border-amber-600/40 text-amber-700 dark:border-[#ebbd57]/40 dark:text-[#ebbd57]',
+		bar: 'bg-amber-600 dark:bg-[#ebbd57]',
+		text: 'text-amber-700 dark:text-[#ebbd57]',
 	},
 	inProgress: {
 		badge: 'border-border text-muted-foreground',
