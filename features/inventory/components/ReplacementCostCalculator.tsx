@@ -66,7 +66,9 @@ export function ReplacementCostCalculator({
 
 	useEffect(() => {
 		// eslint-disable-next-line react-hooks/set-state-in-effect
-		setUsdAmount(defaultUsdAmount && defaultUsdAmount > 0 ? defaultUsdAmount : 100)
+		setUsdAmount(
+			defaultUsdAmount && defaultUsdAmount > 0 ? defaultUsdAmount : 100,
+		)
 	}, [defaultUsdAmount])
 	const [rates, setRates] = useState<LiveRates | null>(null)
 	const [apiError, setApiError] = useState(false)
@@ -125,13 +127,12 @@ export function ReplacementCostCalculator({
 					)}
 
 					{/* Inputs */}
-					<div className={`grid gap-3 ${apiError ? 'grid-cols-2' : 'grid-cols-1'}`}>
+					<div
+						className={`grid gap-3 ${apiError ? 'grid-cols-2' : 'grid-cols-1'}`}
+					>
 						<div className='space-y-1.5'>
 							<Label>{t('label_usd_amount')}</Label>
-							<NumericInput
-								value={usdAmount}
-								onChange={setUsdAmount}
-							/>
+							<NumericInput value={usdAmount} onChange={setUsdAmount} />
 						</div>
 
 						{/* Manual spread input — only shown in fallback mode */}
@@ -195,7 +196,12 @@ export function ReplacementCostCalculator({
 							<span className='font-semibold tabular-nums text-destructive text-right'>
 								+{formatVes(diffAmount)}
 								<span className='ml-1.5 text-xs font-normal opacity-70'>
-									(≈ ${(activeParalelo > 0 ? diffAmount / activeParalelo : 0).toFixed(2)} USD)
+									(≈ $
+									{(activeParalelo > 0
+										? diffAmount / activeParalelo
+										: 0
+									).toFixed(2)}{' '}
+									USD)
 								</span>
 							</span>
 						</div>

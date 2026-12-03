@@ -37,7 +37,7 @@ export function CreatableCombobox({
 	const [search, setSearch] = useState('')
 
 	const filtered = options.filter(o =>
-		o.toLowerCase().includes(search.toLowerCase())
+		o.toLowerCase().includes(search.toLowerCase()),
 	)
 
 	const showCreate =
@@ -98,9 +98,7 @@ export function CreatableCombobox({
 										<CheckIcon
 											className={cn(
 												'size-3.5',
-												value === option
-													? 'opacity-100'
-													: 'opacity-0'
+												value === option ? 'opacity-100' : 'opacity-0',
 											)}
 										/>
 										{option}

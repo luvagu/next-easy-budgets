@@ -5,8 +5,7 @@ import type {
 	SalesInvoicesTable,
 } from '@/drizzle/schema'
 
-export type InventoryCategory =
-	typeof InventoryCategoriesTable.$inferSelect
+export type InventoryCategory = typeof InventoryCategoriesTable.$inferSelect
 
 export type InventoryItem = typeof InventoryItemsTable.$inferSelect
 

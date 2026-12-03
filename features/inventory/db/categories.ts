@@ -1,8 +1,5 @@
 import { db } from '@/drizzle/db'
-import {
-	InventoryCategoriesTable,
-	InventoryItemsTable,
-} from '@/drizzle/schema'
+import { InventoryCategoriesTable, InventoryItemsTable } from '@/drizzle/schema'
 import { and, count, eq, sql } from 'drizzle-orm'
 import { cacheTag } from 'next/dist/server/use-cache/cache-tag'
 import {
@@ -13,7 +10,7 @@ import {
 } from './cache'
 
 export async function createCategory(
-	data: typeof InventoryCategoriesTable.$inferInsert
+	data: typeof InventoryCategoriesTable.$inferInsert,
 ) {
 	const [newCategory] = await db
 		.insert(InventoryCategoriesTable)
@@ -64,7 +61,7 @@ export async function findCategoryByName(userId: string, name: string) {
 		where: ({ clerkUserId, name: catName }, { and, eq }) =>
 			and(
 				eq(clerkUserId, userId),
-				sql`LOWER(${catName}) = ${name.trim().toLowerCase()}`
+				sql`LOWER(${catName}) = ${name.trim().toLowerCase()}`,
 			),
 	})
 }
@@ -130,8 +127,8 @@ export async function deleteCategory({
 		.where(
 			and(
 				eq(InventoryCategoriesTable.id, id),
-				eq(InventoryCategoriesTable.clerkUserId, userId)
-			)
+				eq(InventoryCategoriesTable.clerkUserId, userId),
+			),
 		)
 
 	const isDeleted = rowCount > 0

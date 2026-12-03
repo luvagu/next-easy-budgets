@@ -124,14 +124,24 @@ export function ItemFormDialog({
 	}, [open, editItem, form])
 
 	// useWatch for combo preview only — no effects derive from these
-	const watchCost = useWatch({ control: form.control, name: 'baseCostUsd' }) ?? 0
-	const watchMargin = useWatch({ control: form.control, name: 'profitMarginPct' }) ?? 0
-	const watchComboQty = useWatch({ control: form.control, name: 'comboQtyThreshold' })
-	const watchComboPrice = useWatch({ control: form.control, name: 'comboPriceUsd' })
+	const watchCost =
+		useWatch({ control: form.control, name: 'baseCostUsd' }) ?? 0
+	const watchMargin =
+		useWatch({ control: form.control, name: 'profitMarginPct' }) ?? 0
+	const watchComboQty = useWatch({
+		control: form.control,
+		name: 'comboQtyThreshold',
+	})
+	const watchComboPrice = useWatch({
+		control: form.control,
+		name: 'comboPriceUsd',
+	})
 
 	const comboTotalPreview =
-		watchComboQty != null && watchComboQty > 0 &&
-		watchComboPrice != null && watchComboPrice > 0
+		watchComboQty != null &&
+		watchComboQty > 0 &&
+		watchComboPrice != null &&
+		watchComboPrice > 0
 			? watchComboQty * watchComboPrice
 			: null
 
@@ -281,7 +291,8 @@ export function ItemFormDialog({
 													onChange={cost => {
 														field.onChange(cost)
 														// Recalculate sale price from the new cost + existing margin
-														const margin = form.getValues('profitMarginPct') ?? 0
+														const margin =
+															form.getValues('profitMarginPct') ?? 0
 														form.setValue(
 															'baseSalePriceUsd',
 															cost > 0 ? cost * (1 + margin / 100) : 0,
@@ -378,7 +389,9 @@ export function ItemFormDialog({
 														const raw = e.target.value
 														if (raw === '' || /^\d*$/.test(raw)) {
 															const v = parseInt(raw, 10)
-															field.onChange(raw === '' || isNaN(v) ? undefined : v)
+															field.onChange(
+																raw === '' || isNaN(v) ? undefined : v,
+															)
 														}
 													}}
 												/>
@@ -404,7 +417,9 @@ export function ItemFormDialog({
 																if (comboPriceMode === 'usd') {
 																	if (field.value && regularPrice > 0) {
 																		const pct =
-																			((regularPrice - field.value) / regularPrice) * 100
+																			((regularPrice - field.value) /
+																				regularPrice) *
+																			100
 																		setComboPctInput(
 																			parseFloat(pct.toFixed(1)).toString(),
 																		)
@@ -449,7 +464,9 @@ export function ItemFormDialog({
 																	if (raw === '' || /^\d*\.?\d*$/.test(raw)) {
 																		const num = parseFloat(raw)
 																		field.onChange(
-																			raw === '' || isNaN(num) ? undefined : num,
+																			raw === '' || isNaN(num)
+																				? undefined
+																				: num,
 																		)
 																	}
 																}}

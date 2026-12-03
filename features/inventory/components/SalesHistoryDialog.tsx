@@ -156,7 +156,9 @@ export function SalesHistoryDialog({
 													<span className='tabular-nums font-medium text-foreground/70 shrink-0'>
 														{li.qty}×
 													</span>
-													<span className='truncate'>{li.item?.name ?? '—'}</span>
+													<span className='truncate'>
+														{li.item?.name ?? '—'}
+													</span>
 													{li.refundedQty > 0 && (
 														<span className='shrink-0 text-amber-600'>
 															(−{li.refundedQty})

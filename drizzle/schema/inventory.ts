@@ -28,9 +28,9 @@ export const InventoryCategoriesTable = pgTable(
 		index('inventory_categories.clerk_user_id_index').on(table.clerkUserId),
 		unique('inventory_categories.user_name_unique').on(
 			table.clerkUserId,
-			table.name
+			table.name,
 		),
-	]
+	],
 )
 
 // ─── INVENTORY ITEMS ─────────────────────────────────────────────
@@ -61,9 +61,9 @@ export const InventoryItemsTable = pgTable(
 		unique('inventory_items.user_name_brand_unique').on(
 			table.clerkUserId,
 			table.name,
-			table.brand
+			table.brand,
 		),
-	]
+	],
 )
 
 // ─── SALES INVOICES ──────────────────────────────────────────────
@@ -83,13 +83,14 @@ export const SalesInvoicesTable = pgTable(
 		loanId: uuid('loan_id').references(() => LoansTable.id, {
 			onDelete: 'set null',
 		}),
-		status: text('status').$type<'completed' | 'partial_refund' | 'cancelled'>().notNull().default('completed'),
+		status: text('status')
+			.$type<'completed' | 'partial_refund' | 'cancelled'>()
+			.notNull()
+			.default('completed'),
 		cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
 		createdAt,
 	},
-	table => [
-		index('sales_invoices.clerk_user_id_index').on(table.clerkUserId),
-	]
+	table => [index('sales_invoices.clerk_user_id_index').on(table.clerkUserId)],
 )
 
 // ─── SALE LINE ITEMS ─────────────────────────────────────────────
@@ -114,7 +115,7 @@ export const SaleLineItemsTable = pgTable(
 	table => [
 		index('sale_line_items.invoice_id_index').on(table.invoiceId),
 		index('sale_line_items.item_id_index').on(table.itemId),
-	]
+	],
 )
 
 // ─── EXCHANGE RATES CACHE (Global — no clerkUserId) ──────────────
@@ -133,7 +134,7 @@ export const inventoryCategoriesRelations = relations(
 	InventoryCategoriesTable,
 	({ many }) => ({
 		items: many(InventoryItemsTable),
-	})
+	}),
 )
 
 export const inventoryItemsRelations = relations(
@@ -144,7 +145,7 @@ export const inventoryItemsRelations = relations(
 			references: [InventoryCategoriesTable.id],
 		}),
 		saleLineItems: many(SaleLineItemsTable),
-	})
+	}),
 )
 
 export const salesInvoicesRelations = relations(
@@ -155,7 +156,7 @@ export const salesInvoicesRelations = relations(
 			references: [LoansTable.id],
 		}),
 		lineItems: many(SaleLineItemsTable),
-	})
+	}),
 )
 
 export const saleLineItemsRelations = relations(
@@ -169,5 +170,5 @@ export const saleLineItemsRelations = relations(
 			fields: [SaleLineItemsTable.itemId],
 			references: [InventoryItemsTable.id],
 		}),
-	})
+	}),
 )

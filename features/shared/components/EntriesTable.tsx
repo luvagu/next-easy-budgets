@@ -162,11 +162,14 @@ export function EntriesTable({
 										)}
 									>
 										{showDue
-											? format.dateTime(parseDateString(entry.dueDate as string), {
-													year: 'numeric',
-													month: 'short',
-													day: 'numeric',
-												})
+											? format.dateTime(
+													parseDateString(entry.dueDate as string),
+													{
+														year: 'numeric',
+														month: 'short',
+														day: 'numeric',
+													},
+												)
 											: '—'}
 									</TableCell>
 								)}

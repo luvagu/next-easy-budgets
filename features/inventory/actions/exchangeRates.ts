@@ -4,8 +4,7 @@ import { getAllExchangeRates, upsertExchangeRate } from '../db/exchangeRates'
 import { revalidateExchangeRatesCache } from '../db/cache'
 
 const API_URL =
-	process.env.EXCHANGE_RATE_API_URL ??
-	'https://open.er-api.com/v6/latest/USD'
+	process.env.EXCHANGE_RATE_API_URL ?? 'https://open.er-api.com/v6/latest/USD'
 
 const TARGET_CURRENCIES = ['USD', 'EUR', 'VES']
 
@@ -19,9 +18,7 @@ export async function refreshExchangeRates() {
 
 		const isStale =
 			cachedRates.length === 0 ||
-			cachedRates.some(
-				r => new Date(r.lastFetchedAt) < todayStart
-			)
+			cachedRates.some(r => new Date(r.lastFetchedAt) < todayStart)
 
 		if (!isStale) return { error: false, rates: cachedRates }
 

@@ -19,7 +19,10 @@ import {
 	deleteBrand as deleteBrandDB,
 } from '../db/items'
 import { findOrCreateCategory } from '../db/categories'
-import { revalidateInventoryCache, revalidateCategoriesCache } from '../db/cache'
+import {
+	revalidateInventoryCache,
+	revalidateCategoriesCache,
+} from '../db/cache'
 import type { BulkUploadRowResolution } from '../types/inventory'
 import { InventoryItemsTable } from '@/drizzle/schema'
 import { db } from '@/drizzle/db'
@@ -33,7 +36,7 @@ const StockSchema = getAddStockSchema()
 
 export async function addOrUpdateItem(
 	unsafeData: z.infer<typeof ItemSchema>,
-	existingId?: string
+	existingId?: string,
 ) {
 	const { userId } = await auth()
 	const t = await getTranslations('server_messages')
@@ -53,7 +56,8 @@ export async function addOrUpdateItem(
 		// Prefer the user-typed sale price to preserve exact decimal entry;
 		// fall back to cost × (1 + margin/100) when not explicitly provided.
 		const baseSalePriceUsd =
-			data.baseSalePriceUsd ?? data.baseCostUsd * (1 + data.profitMarginPct / 100)
+			data.baseSalePriceUsd ??
+			data.baseCostUsd * (1 + data.profitMarginPct / 100)
 
 		const itemData = {
 			clerkUserId: userId,
@@ -102,7 +106,10 @@ export async function deleteItem(id: string) {
 			message: isSuccess ? t('success_generic') : t('error_generic'),
 		}
 	} catch (err) {
-		return { error: true, message: (err as Error).message ?? t('error_generic') }
+		return {
+			error: true,
+			message: (err as Error).message ?? t('error_generic'),
+		}
 	}
 }
 
@@ -110,7 +117,7 @@ export async function deleteItem(id: string) {
 
 export async function addStock(
 	itemId: string,
-	unsafeData: z.infer<typeof StockSchema>
+	unsafeData: z.infer<typeof StockSchema>,
 ) {
 	const { userId } = await auth()
 	const t = await getTranslations('server_messages')
@@ -166,7 +173,11 @@ export async function renameBrand(oldName: string, newName: string) {
 	}
 
 	try {
-		const isSuccess = await renameBrandDB({ oldName, newName: newName.trim(), userId })
+		const isSuccess = await renameBrandDB({
+			oldName,
+			newName: newName.trim(),
+			userId,
+		})
 		return {
 			error: !isSuccess,
 			message: isSuccess ? t('success_generic') : t('error_generic'),
@@ -207,8 +218,20 @@ export async function validateBulkUpload(rows: BulkUploadRow[]) {
 	const results: {
 		rowIndex: number
 		status: 'new' | 'exact_match' | 'fuzzy_match' | 'error'
-		exactMatch?: { id: string; name: string; brand: string | null; stockQty: number; baseCostUsd: number }
-		fuzzyMatches?: { id: string; name: string; brand: string | null; stockQty: number; baseCostUsd: number }[]
+		exactMatch?: {
+			id: string
+			name: string
+			brand: string | null
+			stockQty: number
+			baseCostUsd: number
+		}
+		fuzzyMatches?: {
+			id: string
+			name: string
+			brand: string | null
+			stockQty: number
+			baseCostUsd: number
+		}[]
 		error?: string
 	}[] = []
 
@@ -230,7 +253,7 @@ export async function validateBulkUpload(rows: BulkUploadRow[]) {
 		const { exact, fuzzy } = await findSimilarItems(
 			userId,
 			parsed.data.name,
-			parsed.data.brand
+			parsed.data.brand,
 		)
 
 		if (exact.length > 0) {
@@ -302,8 +325,8 @@ export async function processBulkUpload(input: {
 						.where(
 							and(
 								eq(InventoryItemsTable.clerkUserId, userId),
-								sql`${InventoryItemsTable.id} IN ${mergeTargetIds}`
-							)
+								sql`${InventoryItemsTable.id} IN ${mergeTargetIds}`,
+							),
 						)
 				: []
 
@@ -323,7 +346,7 @@ export async function processBulkUpload(input: {
 				if (!categoryCache.has(catKey)) {
 					const category = await findOrCreateCategoryDB(
 						userId,
-						parsed.data.category.trim()
+						parsed.data.category.trim(),
 					)
 					categoryCache.set(catKey, category.id)
 				}
@@ -350,10 +373,7 @@ export async function processBulkUpload(input: {
 			}
 			const data = parsed.data
 
-			if (
-				resolution.action === 'merge' &&
-				'mergeWithItemId' in resolution
-			) {
+			if (resolution.action === 'merge' && 'mergeWithItemId' in resolution) {
 				const existingItem = mergeTargetMap.get(resolution.mergeWithItemId)
 				if (!existingItem) {
 					throw new Error(`Merge target not found for row ${i}`)
@@ -377,7 +397,7 @@ export async function processBulkUpload(input: {
 							baseSalePriceUsd: newBaseSalePriceUsd,
 							stockQty: newTotalQty,
 						})
-						.where(eq(InventoryItemsTable.id, resolution.mergeWithItemId))
+						.where(eq(InventoryItemsTable.id, resolution.mergeWithItemId)),
 				)
 
 				merged++
@@ -389,9 +409,10 @@ export async function processBulkUpload(input: {
 				const useSalePrice =
 					data.salePrice !== undefined &&
 					input.priceConflictResolution !== 'margin'
-				const finalMargin = useSalePrice && data.cost > 0
-					? ((data.salePrice! - data.cost) / data.cost) * 100
-					: data.margin
+				const finalMargin =
+					useSalePrice && data.cost > 0
+						? ((data.salePrice! - data.cost) / data.cost) * 100
+						: data.margin
 				const finalSalePrice = data.cost * (1 + finalMargin / 100)
 
 				queries.push(
@@ -405,7 +426,7 @@ export async function processBulkUpload(input: {
 						profitMarginPct: parseFloat(finalMargin.toFixed(4)),
 						baseSalePriceUsd: finalSalePrice,
 						stockQty: data.stock,
-					})
+					}),
 				)
 
 				created++
@@ -414,7 +435,7 @@ export async function processBulkUpload(input: {
 
 		// Phase 4: Execute all mutations in a single batch
 		if (queries.length > 0) {
-			await db.batch(queries as [typeof queries[0], ...typeof queries])
+			await db.batch(queries as [(typeof queries)[0], ...typeof queries])
 		}
 
 		revalidateInventoryCache({ userId })

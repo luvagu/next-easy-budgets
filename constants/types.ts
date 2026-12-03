@@ -59,16 +59,14 @@ export const TABS = {
 export type FormEntryType = typeof ENTRY_TYPES.BUDGET | typeof ENTRY_TYPES.LOAN
 
 export type FormEntryItemType =
-	| typeof ENTRY_TYPES.EXPENSE
-	| typeof ENTRY_TYPES.INSTALLMENT
+	typeof ENTRY_TYPES.EXPENSE | typeof ENTRY_TYPES.INSTALLMENT
 
 export type NoEntryTypes = {
 	type: typeof ENTRY_TYPES.BUDGET | typeof ENTRY_TYPES.LOAN
 }
 
 export type FormItemType =
-	| typeof ENTRY_TYPES.EXPENSE
-	| typeof ENTRY_TYPES.INSTALLMENT
+	typeof ENTRY_TYPES.EXPENSE | typeof ENTRY_TYPES.INSTALLMENT
 
 export type EntryTabs = typeof TABS.DETAILS | typeof TABS.ITEMS
 
