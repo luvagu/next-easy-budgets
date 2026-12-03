@@ -3,6 +3,7 @@ import { cookies } from 'next/headers'
 import { getTranslations } from 'next-intl/server'
 import { Show, UserButton } from '@clerk/nextjs'
 import { auth } from '@clerk/nextjs/server'
+import { InstallAppButton } from '@/app/[locale]/_components/InstallAppButton'
 import { LocaleSwitcher } from '@/app/[locale]/_components/LocaleSwitcher'
 import { ThemeToggle } from '@/app/[locale]/_components/ThemeToggle'
 import { Separator } from '@/components/ui/separator'
@@ -50,6 +51,7 @@ export async function DashboardShell({
 						/>
 						<Separator orientation='vertical' className='mr-2 !h-4' />
 						<div className='ml-auto flex items-center gap-1'>
+							<InstallAppButton />
 							<LocaleSwitcher />
 							<RemindersBell />
 							<ThemeToggle />
