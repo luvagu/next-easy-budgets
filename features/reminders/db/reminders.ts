@@ -128,8 +128,8 @@ export async function getReminderSources(
 											title: `${INVOICE_NUM_PREFIX}${invoice.invoiceNumber}`,
 											customer: invoice.customerName,
 											dueDate: invoice.dueDate,
-											// Payments are recorded as installments of its loan
-											href: `/dashboard/loan/${invoice.loanId}/edit`,
+											// The invoice lives in the inventory's sales history
+											href: '/dashboard/inventory?sales=open',
 											amount: Math.max(
 												(invoice.totalDebt ?? 0) -
 													(invoice.installmensTotal ?? 0),

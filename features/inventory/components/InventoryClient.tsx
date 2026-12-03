@@ -14,9 +14,12 @@ import type { DashboardStats, InventoryInsights } from '../types/inventory'
 export function InventoryClient({
 	title,
 	notice,
+	openSales,
 }: {
 	title: string
 	notice?: React.ReactNode
+	/** Open the sales history on arrival (a link from the reminders). */
+	openSales?: boolean
 }) {
 	const [stats, setStats] = useState<DashboardStats | null>(null)
 	const [insights, setInsights] = useState<InventoryInsights | null>(null)
@@ -61,6 +64,7 @@ export function InventoryClient({
 		<InventoryTable
 			title={title}
 			notice={notice}
+			openSales={openSales}
 			stats={stats}
 			insights={insights}
 			exchangeRates={rates}

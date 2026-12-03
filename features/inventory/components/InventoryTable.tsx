@@ -28,6 +28,7 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { AlertTriangleIcon } from 'lucide-react'
 import { toast } from 'sonner'
+import { useRouter } from '@/i18n/navigation'
 import { cn } from '@/lib/utils'
 import { useLocalStorage } from '@/hooks/useLocalStorage'
 import { SegmentedControl } from '@/features/shared/components/SegmentedControl'
@@ -127,6 +128,9 @@ interface InventoryTableProps {
 	title: string
 	/** Shown under the header (the credit invoices that are due). */
 	notice?: React.ReactNode
+	/** `?sales=open` in the URL: show the sales history. */
+	openSales?: boolean
+
 	/** `null` while the stats load (they must not block the table). */
 	stats: DashboardStats | null
 	/** `null` while the insights load. */
@@ -146,6 +150,8 @@ interface InventoryTableProps {
 export function InventoryTable({
 	title,
 	notice,
+	openSales = false,
+
 	stats,
 	insights,
 	exchangeRates,
@@ -155,6 +161,7 @@ export function InventoryTable({
 	onStatsRefresh,
 }: InventoryTableProps) {
 	const t = useTranslations('inventory')
+	const router = useRouter()
 	const formatMoney = useUsd()
 	const captionId = useId()
 
@@ -188,7 +195,13 @@ export function InventoryTable({
 		onNeedRates()
 		setCalcOpen(true)
 	}
-	const [historyOpen, setHistoryOpen] = useState(false)
+	const [historyOpen, setHistoryOpen] = useState(openSales)
+	// A link to this page while already on it (the reminders panel) opens it too
+	const [seenOpenSales, setSeenOpenSales] = useState(openSales)
+	if (openSales !== seenOpenSales) {
+		setSeenOpenSales(openSales)
+		if (openSales) setHistoryOpen(true)
+	}
 	const [taxonomyOpen, setTaxonomyOpen] = useState(false)
 	const [commandOpen, setCommandOpen] = useState(false)
 	const [historyItem, setHistoryItem] =
@@ -1206,7 +1219,11 @@ export function InventoryTable({
 
 			<SalesHistoryDialog
 				open={historyOpen}
-				onOpenChange={setHistoryOpen}
+				onOpenChange={open => {
+					setHistoryOpen(open)
+					// Drop ?sales=open so a refresh does not reopen it
+					if (!open && openSales) router.replace('/dashboard/inventory')
+				}}
 				onStockChanged={handleFormSuccess}
 			/>
 
