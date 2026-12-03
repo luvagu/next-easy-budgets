@@ -157,6 +157,9 @@ export type BudgetEntryDetails = {
 	name: string
 	bgColor: CardBgColors
 	totalQuota: number
+	expensesTotal?: number | null
+	availableQuota?: number | null
+	isArchived?: boolean
 	budgetExpenses: {
 		id: string
 		name: string
@@ -180,8 +183,11 @@ export type LoanEntryDetails = {
 	name: string
 	bgColor: CardBgColors
 	totalDebt: number
+	installmensTotal?: number | null
+	dueAmount?: number | null
 	isAgainst: boolean
 	dueDate: Date | null
+	isArchived?: boolean
 	loanInstallments: {
 		id: string
 		name: string

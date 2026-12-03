@@ -121,6 +121,7 @@ export async function getBudget({
 			totalQuota: true,
 			expensesTotal: true,
 			availableQuota: true,
+			isArchived: true,
 		},
 		where: ({ clerkUserId, id: budgetId }, { and, eq }) =>
 			and(eq(clerkUserId, userId), eq(budgetId, id)),

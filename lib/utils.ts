@@ -27,10 +27,6 @@ export function getCardBgColorsArray() {
 	][]
 }
 
-export function getCardClassNameBgColors(bgColor: CardBgColors) {
-	return CARD_BG_COLORS[bgColor][0]
-}
-
 export function curencyFormatter(value: number, locale: string) {
 	return new Intl.NumberFormat(locale || defaultLocale, {
 		currency: 'USD',
@@ -38,29 +34,6 @@ export function curencyFormatter(value: number, locale: string) {
 		minimumFractionDigits: 2,
 		maximumFractionDigits: 2,
 	}).format(value)
-}
-
-export function calculateProgressValue(current: number, max: number) {
-	const percent = Number((current / max) * 100)
-
-	return percent > 100 ? 100 : percent
-}
-
-export function getProgresBgColor(progressValue: number, isLoan: boolean) {
-	const bgColors = {
-		red: 'bg-red-400',
-		purple: 'bg-purple-400',
-		yellow: 'bg-yellow-400',
-		blue: 'bg-blue-400',
-		green: 'bg-green-400',
-	}
-
-	if (progressValue < 25) return isLoan ? bgColors.red : bgColors.green
-	if (progressValue < 50) return isLoan ? bgColors.purple : bgColors.blue
-	if (progressValue < 75) return isLoan ? bgColors.yellow : bgColors.yellow
-	if (progressValue < 99) return isLoan ? bgColors.blue : bgColors.purple
-
-	return isLoan ? bgColors.green : bgColors.red
 }
 
 export function normalizeEntryName(word: string) {

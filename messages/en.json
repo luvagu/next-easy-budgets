@@ -41,14 +41,6 @@
 		"tab_details": "Details",
 		"tab_loan_items": "Installments"
 	},
-	"progress_card": {
-		"label_budget_value_a": "Total Quota",
-		"label_budget_value_b": "Used",
-		"label_budget_value_c": "Available",
-		"label_loan_value_a": "Total Debt",
-		"label_loan_value_b": "Paid",
-		"label_loan_value_c": "Due"
-	},
 	"modals": {
 		"description_move_items": "Here you can move {items} to another {parent}.",
 		"label_move_items": "Move {items}",
@@ -218,7 +210,21 @@
 		"label_filters": "Filter and sort",
 		"label_card_actions": "Actions for {name}",
 		"nav_label": "Dashboard sections",
-		"label_toggle_sidebar": "Toggle sidebar"
+		"label_toggle_sidebar": "Toggle sidebar",
+		"label_back_to_list": "Back to {entries}",
+		"label_items_search": "Search {items}",
+		"placeholder_items_search": "Search {items}…",
+		"label_edit_items": "Edit {items}",
+		"label_done_editing": "Done editing",
+		"label_items_total": "Total",
+		"label_items_list": "{items} list",
+		"col_date": "Date",
+		"col_name": "Name",
+		"col_amount": "Amount",
+		"col_balance_after": "Balance after",
+		"col_share_of_quota": "% of quota",
+		"title_no_items": "No {items} yet",
+		"title_no_matching_items": "No {items} match your search"
 	},
 	"inventory": {
 		"label_add_item": "Add Item",

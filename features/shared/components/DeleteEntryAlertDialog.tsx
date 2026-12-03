@@ -23,10 +23,13 @@ export function DeleteEntryAlertDialog({
 	type,
 	id,
 	parentId,
+	onDeleted,
 }: {
 	type: DeleteEntry
 	id: string
 	parentId?: string
+	/** Called after a successful delete (e.g. to leave the page of the deleted entry). */
+	onDeleted?: () => void
 }) {
 	const t = useTranslations('alert_dialogs')
 	const [isDeletePending, startDeleteTransition] = useTransition()
@@ -70,6 +73,7 @@ export function DeleteEntryAlertDialog({
 
 			if (response && !response.error) {
 				toast.success(response.message)
+				onDeleted?.()
 			}
 
 			if (response && response.error) {

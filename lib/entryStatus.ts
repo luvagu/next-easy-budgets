@@ -61,6 +61,13 @@ export function getBudgetStatus(budget: BudgetLike): BudgetStatus {
 	return 'healthy'
 }
 
+export function getEntryStatus(
+	type: 'loan' | 'budget',
+	entry: LoanLike & BudgetLike,
+): EntryStatus {
+	return type === 'loan' ? getLoanStatus(entry) : getBudgetStatus(entry)
+}
+
 /** 0-100, safe for zero / missing totals (no NaN). */
 export function getProgressPercent(
 	current: number | null | undefined,

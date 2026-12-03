@@ -141,6 +141,7 @@ export async function getLoan({ id, userId }: { id: string; userId: string }) {
 			dueAmount: true,
 			dueDate: true,
 			isAgainst: true,
+			isArchived: true,
 		},
 		where: ({ clerkUserId, id: loanId }, { and, eq }) =>
 			and(eq(clerkUserId, userId), eq(loanId, id)),

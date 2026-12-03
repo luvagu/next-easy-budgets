@@ -41,14 +41,6 @@
 		"tab_details": "Detalles",
 		"tab_loan_items": "Cuotas"
 	},
-	"progress_card": {
-		"label_budget_value_a": "Cupo total",
-		"label_budget_value_b": "Utilizado",
-		"label_budget_value_c": "Disponible",
-		"label_loan_value_a": "Deuda total",
-		"label_loan_value_b": "Pagado",
-		"label_loan_value_c": "Pendiente"
-	},
 	"modals": {
 		"description_move_items": "Aquí puedes mover {items} a otro {parent}.",
 		"label_move_items": "Mover {items}",
@@ -218,7 +210,21 @@
 		"label_filters": "Filtrar y ordenar",
 		"label_card_actions": "Acciones de {name}",
 		"nav_label": "Secciones del tablero",
-		"label_toggle_sidebar": "Mostrar u ocultar la barra lateral"
+		"label_toggle_sidebar": "Mostrar u ocultar la barra lateral",
+		"label_back_to_list": "Volver a {entries}",
+		"label_items_search": "Buscar {items}",
+		"placeholder_items_search": "Buscar {items}…",
+		"label_edit_items": "Editar {items}",
+		"label_done_editing": "Terminar edición",
+		"label_items_total": "Total",
+		"label_items_list": "Lista de {items}",
+		"col_date": "Fecha",
+		"col_name": "Nombre",
+		"col_amount": "Monto",
+		"col_balance_after": "Saldo después",
+		"col_share_of_quota": "% de la cuota",
+		"title_no_items": "Aún no hay {items}",
+		"title_no_matching_items": "Ninguna coincidencia en {items}"
 	},
 	"inventory": {
 		"label_add_item": "Agregar Artículo",
