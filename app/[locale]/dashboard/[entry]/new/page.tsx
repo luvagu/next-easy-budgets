@@ -9,6 +9,7 @@ import { getBudgets } from '@/features/budgets/db/budgets'
 import { getLoans } from '@/features/loans/db/loans'
 import { BudgetEntryForm } from '@/features/shared/components/forms/BudgetEntryForm'
 import { LoanEntryForm } from '@/features/shared/components/forms/LoanEntryForm'
+import { FreshOnNavigation } from '@/app/[locale]/dashboard/_components/FreshOnNavigation'
 
 export default async function NewEntryPage({
 	params,
@@ -41,35 +42,37 @@ export default async function NewEntryPage({
 		: summarize(await getLoans(userId), l => l.dueAmount)
 
 	return (
-		<div className='space-y-6'>
-			<header className='flex items-start gap-3'>
-				<Button
-					asChild
-					size='icon'
-					variant='outline'
-					className='mt-0.5 size-9 shrink-0 rounded-full'
-				>
-					<Link
-						href={listHref}
-						aria-label={dashboard('label_back_to_list', {
-							entries: common(`label_${entry}`, { count: 2 }).toLowerCase(),
-						})}
+		<FreshOnNavigation>
+			<div className='space-y-6'>
+				<header className='flex items-start gap-3'>
+					<Button
+						asChild
+						size='icon'
+						variant='outline'
+						className='mt-0.5 size-9 shrink-0 rounded-full'
 					>
-						<ChevronLeftIcon aria-hidden />
-					</Link>
-				</Button>
-				<div className='space-y-1'>
-					<h1 className='text-2xl leading-tight font-semibold tracking-tight sm:text-3xl'>
-						{t(`form_create_${entry}_title`)}
-					</h1>
-					<p className='max-w-prose text-sm text-muted-foreground'>
-						{t(`form_${entry}_description`)}
-					</p>
-				</div>
-			</header>
-			{isBudget && <BudgetEntryForm context={context} />}
-			{isLoan && <LoanEntryForm context={context} />}
-		</div>
+						<Link
+							href={listHref}
+							aria-label={dashboard('label_back_to_list', {
+								entries: common(`label_${entry}`, { count: 2 }).toLowerCase(),
+							})}
+						>
+							<ChevronLeftIcon aria-hidden />
+						</Link>
+					</Button>
+					<div className='space-y-1'>
+						<h1 className='text-2xl leading-tight font-semibold tracking-tight sm:text-3xl'>
+							{t(`form_create_${entry}_title`)}
+						</h1>
+						<p className='max-w-prose text-sm text-muted-foreground'>
+							{t(`form_${entry}_description`)}
+						</p>
+					</div>
+				</header>
+				{isBudget && <BudgetEntryForm context={context} />}
+				{isLoan && <LoanEntryForm context={context} />}
+			</div>
+		</FreshOnNavigation>
 	)
 }
 

@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import { auth } from '@clerk/nextjs/server'
 import { getTranslations } from 'next-intl/server'
 import { Button } from '@/components/ui/button'
@@ -10,7 +11,7 @@ type CtaProps = Omit<React.ComponentProps<typeof SignUpCta>, 'children'>
  * Main call to action: sign up for visitors, a Dashboard link for signed-in
  * users. Decided on the server so the button is in the first paint.
  */
-export async function PrimaryCta({
+async function PrimaryCtaContent({
 	children,
 	...props
 }: CtaProps & { children: React.ReactNode }) {
@@ -24,5 +25,26 @@ export async function PrimaryCta({
 		<Button asChild size={props.size} className={props.className}>
 			<Link href='/dashboard'>{t('label_dashboard')}</Link>
 		</Button>
+	)
+}
+
+/** Request data (the session) streams in; the placeholder keeps the button's size. */
+export function PrimaryCta(props: CtaProps & { children: React.ReactNode }) {
+	return (
+		<Suspense
+			fallback={
+				<Button
+					size={props.size}
+					variant={props.variant}
+					className={props.className}
+					disabled
+					aria-hidden
+				>
+					<span className='invisible'>{props.children}</span>
+				</Button>
+			}
+		>
+			<PrimaryCtaContent {...props} />
+		</Suspense>
 	)
 }

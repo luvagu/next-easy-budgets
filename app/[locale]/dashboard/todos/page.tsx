@@ -2,6 +2,7 @@ import { auth } from '@clerk/nextjs/server'
 import { getTranslations } from 'next-intl/server'
 import { getTodos } from '@/features/todos/db/todos'
 import { TodosClient } from '@/features/todos/components/TodosClient'
+import { FreshOnNavigation } from '../_components/FreshOnNavigation'
 import { SectionHeader } from '../_components/SectionHeader'
 
 export default async function TodosPage() {
@@ -17,9 +18,11 @@ export default async function TodosPage() {
 	])
 
 	return (
-		<>
-			<SectionHeader title={common('label_todos')} />
-			<TodosClient todosLis={todosLis} />
-		</>
+		<FreshOnNavigation>
+			<>
+				<SectionHeader title={common('label_todos')} />
+				<TodosClient todosLis={todosLis} />
+			</>
+		</FreshOnNavigation>
 	)
 }

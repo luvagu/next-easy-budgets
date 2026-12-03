@@ -4,6 +4,7 @@ import { getBudgets } from '@/features/budgets/db/budgets'
 import { EntriesGrid } from '@/features/shared/components/EntriesGrid'
 import { NoEntries } from '@/features/shared/components/NoEntries'
 import { ENTRY_TYPES } from '@/constants/types'
+import { FreshOnNavigation } from '../_components/FreshOnNavigation'
 import { SectionHeader, SECTION_ENTRY } from '../_components/SectionHeader'
 
 export default async function BudgetsPage() {
@@ -19,16 +20,18 @@ export default async function BudgetsPage() {
 	])
 
 	return (
-		<>
-			<SectionHeader
-				title={common('label_budget', { count: 0 })}
-				entry={SECTION_ENTRY.budgets}
-			/>
-			{budgets.length === 0 ? (
-				<NoEntries type={ENTRY_TYPES.BUDGET} />
-			) : (
-				<EntriesGrid type={ENTRY_TYPES.BUDGET} entriesData={budgets} />
-			)}
-		</>
+		<FreshOnNavigation>
+			<>
+				<SectionHeader
+					title={common('label_budget', { count: 0 })}
+					entry={SECTION_ENTRY.budgets}
+				/>
+				{budgets.length === 0 ? (
+					<NoEntries type={ENTRY_TYPES.BUDGET} />
+				) : (
+					<EntriesGrid type={ENTRY_TYPES.BUDGET} entriesData={budgets} />
+				)}
+			</>
+		</FreshOnNavigation>
 	)
 }

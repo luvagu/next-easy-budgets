@@ -1,11 +1,13 @@
+import { Suspense } from 'react'
 import { getTranslations } from 'next-intl/server'
 import { Button } from '@/components/ui/button'
-import { addDaysToToday } from '@/lib/dates'
 import { HeroPreview } from './HeroPreview'
+import { getHomeDates } from './homeDates'
 import { PrimaryCta } from './PrimaryCta'
 
 export async function Hero() {
 	const t = await getTranslations('home')
+	const { soonDueDate, laterDueDate } = await getHomeDates()
 
 	return (
 		<section className='relative isolate overflow-hidden bg-[radial-gradient(ellipse_80%_60%_at_50%_0%,hsl(0,72%,65%,18%),hsl(24,62%,73%,12%)_45%,transparent_75%)] px-4 pt-16 sm:px-6 sm:pt-24'>
@@ -35,10 +37,12 @@ export async function Hero() {
 				<p className='mt-4 text-sm text-muted-foreground'>{t('hero_note')}</p>
 			</div>
 			<div className='mt-14 sm:mt-16'>
-				<HeroPreview
-					soonDueDate={addDaysToToday(5)}
-					laterDueDate={addDaysToToday(32)}
-				/>
+				{/* Its cards read the current time on the client: stream them in */}
+				<Suspense
+					fallback={<div aria-hidden className='mx-auto h-72 max-w-5xl' />}
+				>
+					<HeroPreview soonDueDate={soonDueDate} laterDueDate={laterDueDate} />
+				</Suspense>
 			</div>
 		</section>
 	)

@@ -1,10 +1,12 @@
 import { getTranslations } from 'next-intl/server'
 import { BrandLogo } from '@/app/[locale]/_components/BrandLogo'
 import { Link } from '@/i18n/navigation'
+import { getHomeDates } from './homeDates'
 
 export async function Footer() {
 	const t = await getTranslations('home')
 	const navbar = await getTranslations('navbar')
+	const { year } = await getHomeDates()
 
 	const links = [
 		{ href: '#features', label: t('nav_features') },
@@ -43,7 +45,7 @@ export async function Footer() {
 				</nav>
 				<p className='text-sm text-muted-foreground md:ml-auto'>
 					{t('footer_rights', {
-						year: new Date().getFullYear(),
+						year,
 						name: navbar('navbar_logo_guest'),
 					})}
 				</p>

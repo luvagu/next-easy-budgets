@@ -14,6 +14,7 @@ import { getLoan } from '@/features/loans/db/loans'
 import { EntrySummary } from '@/features/shared/components/EntrySummary'
 import { EntryItemForm } from '@/features/shared/components/forms/EntryItemForm'
 import { Link } from '@/i18n/navigation'
+import { FreshOnNavigation } from '@/app/[locale]/dashboard/_components/FreshOnNavigation'
 
 export default async function NewEntryItemPage({
 	params,
@@ -49,34 +50,36 @@ export default async function NewEntryItemPage({
 		: (loan?.dueAmount ?? undefined)
 
 	return (
-		<div className='space-y-6'>
-			<header className='flex items-start gap-3'>
-				<Button
-					asChild
-					size='icon'
-					variant='outline'
-					className='mt-0.5 size-9 shrink-0 rounded-full'
-				>
-					<Link
-						href={`/dashboard/${entry}/${id}/edit?tab=${TABS.ITEMS}`}
-						aria-label={dashboard('label_back_to_entry', {
-							name: entryData.name,
-						})}
+		<FreshOnNavigation>
+			<div className='space-y-6'>
+				<header className='flex items-start gap-3'>
+					<Button
+						asChild
+						size='icon'
+						variant='outline'
+						className='mt-0.5 size-9 shrink-0 rounded-full'
 					>
-						<ChevronLeftIcon aria-hidden />
-					</Link>
-				</Button>
-				<div className='min-w-0 space-y-1'>
-					<h1 className='text-2xl leading-tight font-semibold tracking-tight sm:text-3xl'>
-						{t(`form_create_${item}_title`)}
-					</h1>
-					<p className='max-w-prose text-sm text-muted-foreground'>
-						{t(`form_${item}_description`)}
-					</p>
-				</div>
-			</header>
-			<EntrySummary type={entry} entryData={entryData} />
-			<EntryItemForm parentId={id} entryItem={item} remaining={remaining} />
-		</div>
+						<Link
+							href={`/dashboard/${entry}/${id}/edit?tab=${TABS.ITEMS}`}
+							aria-label={dashboard('label_back_to_entry', {
+								name: entryData.name,
+							})}
+						>
+							<ChevronLeftIcon aria-hidden />
+						</Link>
+					</Button>
+					<div className='min-w-0 space-y-1'>
+						<h1 className='text-2xl leading-tight font-semibold tracking-tight sm:text-3xl'>
+							{t(`form_create_${item}_title`)}
+						</h1>
+						<p className='max-w-prose text-sm text-muted-foreground'>
+							{t(`form_${item}_description`)}
+						</p>
+					</div>
+				</header>
+				<EntrySummary type={entry} entryData={entryData} />
+				<EntryItemForm parentId={id} entryItem={item} remaining={remaining} />
+			</div>
+		</FreshOnNavigation>
 	)
 }

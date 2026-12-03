@@ -7,6 +7,9 @@ import {
 	parseDashboardSection,
 } from '@/lib/dashboardSection'
 
+// Only redirects, so there is no UI to navigate to instantly
+export const instant = false
+
 /**
  * /dashboard has no content of its own: each section has its own URL. The old
  * `?tab=` links (bookmarks, emails) land on the matching section; otherwise the

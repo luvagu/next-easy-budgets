@@ -20,6 +20,7 @@ import { EntrySummary } from '@/features/shared/components/EntrySummary'
 import { getBudget, getBudgets } from '@/features/budgets/db/budgets'
 import { getLoan, getLoans } from '@/features/loans/db/loans'
 import { Badge } from '@/components/ui/badge'
+import { FreshOnNavigation } from '@/app/[locale]/dashboard/_components/FreshOnNavigation'
 
 export default async function EditEntryPage({
 	params,
@@ -70,43 +71,45 @@ export default async function EditEntryPage({
 		: (loanData?.dueAmount ?? 0)
 
 	return (
-		<AddItemSheetProvider
-			entryItem={entryItem}
-			parentId={id}
-			remaining={remaining}
-		>
-			<div className='space-y-6'>
-				<EntryDetailHeader type={entry} entryData={entryData} />
-				<EntrySummary type={entry} entryData={entryData} />
-				<Tabs defaultValue={activeTab} className='gap-4'>
-					<TabsList>
-						<TabsTrigger value={TABS.ITEMS}>
-							{t(`tab_${entry}_items`)}
-							<Badge
-								variant={'outline'}
-								className='h-5 min-w-5 rounded-full px-1 font-mono tabular-nums'
-							>
-								{items.length}
-							</Badge>
-						</TabsTrigger>
-						<TabsTrigger value={TABS.DETAILS}>{t('tab_details')}</TabsTrigger>
-					</TabsList>
-					<TabsContent value={TABS.ITEMS}>
-						<EntryItemsSection
-							entryItem={entryItem}
-							parentId={id}
-							total={total}
-							items={items}
-							entries={entries}
-							readOnly={entryData.isArchived}
-						/>
-					</TabsContent>
-					<TabsContent value={TABS.DETAILS}>
-						<EntryDetails budgetData={budgetData} loanData={loanData} />
-					</TabsContent>
-				</Tabs>
-			</div>
-		</AddItemSheetProvider>
+		<FreshOnNavigation>
+			<AddItemSheetProvider
+				entryItem={entryItem}
+				parentId={id}
+				remaining={remaining}
+			>
+				<div className='space-y-6'>
+					<EntryDetailHeader type={entry} entryData={entryData} />
+					<EntrySummary type={entry} entryData={entryData} />
+					<Tabs defaultValue={activeTab} className='gap-4'>
+						<TabsList>
+							<TabsTrigger value={TABS.ITEMS}>
+								{t(`tab_${entry}_items`)}
+								<Badge
+									variant={'outline'}
+									className='h-5 min-w-5 rounded-full px-1 font-mono tabular-nums'
+								>
+									{items.length}
+								</Badge>
+							</TabsTrigger>
+							<TabsTrigger value={TABS.DETAILS}>{t('tab_details')}</TabsTrigger>
+						</TabsList>
+						<TabsContent value={TABS.ITEMS}>
+							<EntryItemsSection
+								entryItem={entryItem}
+								parentId={id}
+								total={total}
+								items={items}
+								entries={entries}
+								readOnly={entryData.isArchived}
+							/>
+						</TabsContent>
+						<TabsContent value={TABS.DETAILS}>
+							<EntryDetails budgetData={budgetData} loanData={loanData} />
+						</TabsContent>
+					</Tabs>
+				</div>
+			</AddItemSheetProvider>
+		</FreshOnNavigation>
 	)
 }
 
