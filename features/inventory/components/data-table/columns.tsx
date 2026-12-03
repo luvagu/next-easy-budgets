@@ -29,7 +29,7 @@ type ColumnsConfig = {
 	onDelete: (item: InventoryItemWithCategory) => void
 	onAddToCart: (item: InventoryItemWithCategory) => void
 	cartIds: Set<string>
-	selectedIds: Set<string>
+	isSelected: (id: string) => boolean
 	onToggleSelect: (id: string, selected: boolean) => void
 	/** Header checkbox: every row of the page selected / some selected. */
 	pageSelection: 'all' | 'some' | 'none'
@@ -48,7 +48,7 @@ export function getColumns(
 		onDelete,
 		onAddToCart,
 		cartIds,
-		selectedIds,
+		isSelected,
 		onToggleSelect,
 		pageSelection,
 		onTogglePage,
@@ -77,7 +77,7 @@ export function getColumns(
 			),
 			cell: ({ row }) => (
 				<Checkbox
-					checked={selectedIds.has(row.original.id)}
+					checked={isSelected(row.original.id)}
 					onCheckedChange={checked =>
 						onToggleSelect(row.original.id, checked === true)
 					}

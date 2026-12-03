@@ -12,6 +12,7 @@ import {
 	gte,
 	gt,
 	inArray,
+	notInArray,
 	lte,
 	sql,
 	count,
@@ -187,6 +188,111 @@ export async function getItemById({
 	})
 }
 
+export type ItemFilters = {
+	categoryId?: string
+	brand?: string
+	search?: string
+	/** Only low (1..threshold) or out-of-stock (0) items. */
+	stock?: StockFilter
+	/** Only these items (the sale basket). */
+	ids?: string[]
+}
+
+/** WHERE clause shared by the list, the tab counts and bulk selections. */
+function buildItemConditions(
+	userId: string,
+	{ categoryId, brand, search, stock, ids }: ItemFilters,
+	useUnaccent: boolean,
+	withStock = true,
+) {
+	const term = search?.trim() ?? ''
+	const conditions = [eq(InventoryItemsTable.clerkUserId, userId)]
+
+	if (ids) {
+		// An empty list matches nothing (inArray with [] is invalid SQL)
+		conditions.push(
+			ids.length > 0 ? inArray(InventoryItemsTable.id, ids) : sql`false`,
+		)
+	}
+	if (withStock && stock === 'out') {
+		conditions.push(eq(InventoryItemsTable.stockQty, 0))
+	}
+	if (withStock && stock === 'low') {
+		conditions.push(
+			gt(InventoryItemsTable.stockQty, 0),
+			lte(InventoryItemsTable.stockQty, LOW_STOCK_THRESHOLD),
+		)
+	}
+	if (categoryId) {
+		conditions.push(eq(InventoryItemsTable.categoryId, categoryId))
+	}
+	if (brand) {
+		conditions.push(eq(InventoryItemsTable.brand, brand))
+	}
+	if (term.length > 0) {
+		const pattern = `%${term}%`
+		// `unaccent` ignores accents ("cafe" finds "café"). It needs the
+		// extension (CREATE EXTENSION IF NOT EXISTS unaccent); without it
+		// the search still works, just accent-sensitive.
+		conditions.push(
+			useUnaccent
+				? sql`(unaccent(${InventoryItemsTable.name}) ILIKE unaccent(${pattern}) OR unaccent(COALESCE(${InventoryItemsTable.brand}, '')) ILIKE unaccent(${pattern}))`
+				: sql`(${InventoryItemsTable.name} ILIKE ${pattern} OR COALESCE(${InventoryItemsTable.brand}, '') ILIKE ${pattern})`,
+		)
+	}
+
+	return and(...conditions)
+}
+
+/** A bulk selection: explicit ids, or "everything matching these filters". */
+export type ItemSelection =
+	{ ids: string[] } | { filters: ItemFilters; excludedIds: string[] }
+
+/**
+ * Resolves a selection to the user's items (never more than `cap`; `tooMany`
+ * says the selection was larger). Not cached: bulk actions need fresh rows.
+ */
+export async function getItemsBySelection(
+	userId: string,
+	selection: ItemSelection,
+	cap: number,
+) {
+	const run = async (useUnaccent: boolean) => {
+		const base =
+			'ids' in selection
+				? buildItemConditions(userId, { ids: selection.ids }, useUnaccent)
+				: buildItemConditions(userId, selection.filters, useUnaccent)
+		const excluded = 'ids' in selection ? [] : selection.excludedIds
+		const where =
+			excluded.length > 0
+				? and(base, notInArray(InventoryItemsTable.id, excluded))
+				: base
+
+		const rows = await db.query.InventoryItemsTable.findMany({
+			where,
+			with: { category: true },
+			orderBy: [
+				desc(InventoryItemsTable.createdAt),
+				asc(InventoryItemsTable.id),
+			],
+			limit: cap + 1,
+		})
+
+		return { items: rows.slice(0, cap), tooMany: rows.length > cap }
+	}
+
+	const term =
+		'ids' in selection ? '' : (selection.filters.search?.trim() ?? '')
+	try {
+		return await run(true)
+	} catch (error) {
+		if (term.length > 0 && getPgErrorCode(error) === PG_UNDEFINED_FUNCTION) {
+			return await run(false)
+		}
+		throw error
+	}
+}
+
 export type ItemSortKey = 'name' | 'stockQty' | 'salePrice'
 
 export async function getItemsByUser(
@@ -222,45 +328,13 @@ export async function getItemsByUser(
 	const term = search?.trim() ?? ''
 
 	// `withStock` is false for the tab counts, which ignore the stock filter
-	const buildConditions = (useUnaccent: boolean, withStock = true) => {
-		const conditions = [eq(InventoryItemsTable.clerkUserId, userId)]
-
-		if (ids) {
-			// An empty list matches nothing (inArray with [] is invalid SQL)
-			conditions.push(
-				ids.length > 0 ? inArray(InventoryItemsTable.id, ids) : sql`false`,
-			)
-		}
-		if (withStock && stock === 'out') {
-			conditions.push(eq(InventoryItemsTable.stockQty, 0))
-		}
-		if (withStock && stock === 'low') {
-			conditions.push(
-				gt(InventoryItemsTable.stockQty, 0),
-				lte(InventoryItemsTable.stockQty, LOW_STOCK_THRESHOLD),
-			)
-		}
-
-		if (categoryId) {
-			conditions.push(eq(InventoryItemsTable.categoryId, categoryId))
-		}
-		if (brand) {
-			conditions.push(eq(InventoryItemsTable.brand, brand))
-		}
-		if (term.length > 0) {
-			const pattern = `%${term}%`
-			// `unaccent` ignores accents ("cafe" finds "café"). It needs the
-			// extension (CREATE EXTENSION IF NOT EXISTS unaccent); without it
-			// the search still works, just accent-sensitive.
-			conditions.push(
-				useUnaccent
-					? sql`(unaccent(${InventoryItemsTable.name}) ILIKE unaccent(${pattern}) OR unaccent(COALESCE(${InventoryItemsTable.brand}, '')) ILIKE unaccent(${pattern}))`
-					: sql`(${InventoryItemsTable.name} ILIKE ${pattern} OR COALESCE(${InventoryItemsTable.brand}, '') ILIKE ${pattern})`,
-			)
-		}
-
-		return and(...conditions)
-	}
+	const buildConditions = (useUnaccent: boolean, withStock = true) =>
+		buildItemConditions(
+			userId,
+			{ categoryId, brand, search: term, stock, ids },
+			useUnaccent,
+			withStock,
+		)
 
 	// The primary sort first, then newest, then id, so pages never overlap
 	const direction = sortDir === 'desc' ? desc : asc

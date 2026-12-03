@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useState, useTransition } from 'react'
 import { InventoryTable } from './InventoryTable'
-import { getDashboardStats } from '../actions/dashboard'
+import { getDashboardStats, getInventoryInsights } from '../actions/dashboard'
 import { refreshExchangeRates } from '../actions/exchangeRates'
-import type { DashboardStats } from '../types/inventory'
+import type { DashboardStats, InventoryInsights } from '../types/inventory'
 
 /**
  * The table renders at once; the stats stream in (skeletons until then) and
@@ -12,14 +12,19 @@ import type { DashboardStats } from '../types/inventory'
  */
 export function InventoryClient({ title }: { title: string }) {
 	const [stats, setStats] = useState<DashboardStats | null>(null)
+	const [insights, setInsights] = useState<InventoryInsights | null>(null)
 	const [rates, setRates] = useState<Record<string, number>>({})
 	const [ratesRequested, setRatesRequested] = useState(false)
 	const [, startTransition] = useTransition()
 
 	const loadStats = useCallback(() => {
 		startTransition(async () => {
-			const result = await getDashboardStats().catch(() => null)
+			const [result, insightsResult] = await Promise.all([
+				getDashboardStats().catch(() => null),
+				getInventoryInsights().catch(() => null),
+			])
 			if (result) setStats(result)
+			if (insightsResult) setInsights(insightsResult)
 		})
 	}, [])
 
@@ -46,6 +51,7 @@ export function InventoryClient({ title }: { title: string }) {
 		<InventoryTable
 			title={title}
 			stats={stats}
+			insights={insights}
 			exchangeRates={rates}
 			onNeedRates={() => setRatesRequested(true)}
 			onStatsRefresh={loadStats}

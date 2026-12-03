@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import {
 	CalculatorIcon,
+	DownloadIcon,
 	HistoryIcon,
 	MoreHorizontalIcon,
 	PlusIcon,
@@ -29,6 +30,8 @@ export function InventoryHeader({
 	onBulkUpload,
 	onSalesHistory,
 	onTaxonomy,
+	onExportAll,
+	isExporting,
 }: {
 	title: string
 	cartCount: number
@@ -38,6 +41,8 @@ export function InventoryHeader({
 	onBulkUpload: () => void
 	onSalesHistory: () => void
 	onTaxonomy: () => void
+	onExportAll: () => void
+	isExporting: boolean
 }) {
 	const t = useTranslations('inventory')
 
@@ -87,6 +92,10 @@ export function InventoryHeader({
 						<DropdownMenuItem onSelect={onBulkUpload}>
 							<UploadIcon className='size-3.5' aria-hidden />
 							{t('label_bulk_upload')}
+						</DropdownMenuItem>
+						<DropdownMenuItem onSelect={onExportAll} disabled={isExporting}>
+							<DownloadIcon className='size-3.5' aria-hidden />
+							{t('label_export_all')}
 						</DropdownMenuItem>
 						<DropdownMenuItem onSelect={onSalesHistory}>
 							<HistoryIcon className='size-3.5' aria-hidden />
