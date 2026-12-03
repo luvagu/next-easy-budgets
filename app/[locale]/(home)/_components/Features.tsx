@@ -2,7 +2,8 @@ import {
 	ArchiveIcon,
 	BellRingIcon,
 	HandCoinsIcon,
-	LayersIcon,
+	ListChecksIcon,
+	PackageIcon,
 	WalletIcon,
 } from 'lucide-react'
 import { getTranslations } from 'next-intl/server'
@@ -81,22 +82,28 @@ export async function Features() {
 						className='lg:col-span-3'
 					/>
 					<Tile
+						icon={ListChecksIcon}
+						title={t('feature_todos_title')}
+						text={t('feature_todos_text')}
+						className='lg:col-span-3'
+					/>
+					<Tile
+						icon={PackageIcon}
+						title={t('feature_inventory_title')}
+						text={t('feature_inventory_text')}
+						className='lg:col-span-3'
+					/>
+					<Tile
 						icon={BellRingIcon}
 						title={t('feature_attention_title')}
 						text={t('feature_attention_text')}
-						className='lg:col-span-2'
+						className='lg:col-span-3'
 					/>
 					<Tile
 						icon={ArchiveIcon}
 						title={t('feature_archive_title')}
 						text={t('feature_archive_text')}
-						className='lg:col-span-2'
-					/>
-					<Tile
-						icon={LayersIcon}
-						title={t('feature_more_title')}
-						text={t('feature_more_text')}
-						className='md:col-span-2 lg:col-span-2'
+						className='lg:col-span-3'
 					/>
 				</div>
 			</div>

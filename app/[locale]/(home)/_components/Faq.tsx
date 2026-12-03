@@ -4,7 +4,7 @@ import { getTranslations } from 'next-intl/server'
 export async function Faq() {
 	const t = await getTranslations('home')
 
-	const items = [1, 2, 3, 4, 5].map(n => ({
+	const items = [1, 2, 3, 4, 5, 6, 7].map(n => ({
 		question: t(`faq_q${n}` as 'faq_q1'),
 		answer: t(`faq_a${n}` as 'faq_a1'),
 	}))
