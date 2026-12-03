@@ -18,10 +18,11 @@ export function revalidateTodosCache({
 	id,
 	userId,
 }: {
-	id: string
+	/** Omit after a change that touches several tasks. */
+	id?: string
 	userId: string
 }) {
 	updateTag(getTodosGlobalTag())
 	updateTag(getUserTodosTag(userId))
-	updateTag(getTodoIdTag(id))
+	if (id) updateTag(getTodoIdTag(id))
 }

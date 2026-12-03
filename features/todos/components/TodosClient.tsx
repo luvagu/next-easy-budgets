@@ -1,21 +1,38 @@
 'use client'
 
-import { useState, useRef } from 'react'
+import {
+	useEffect,
+	useMemo,
+	useOptimistic,
+	useRef,
+	useState,
+	useTransition,
+} from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
+import { useLocale, useNow, useTranslations } from 'next-intl'
+import {
+	AudioLinesIcon,
+	CheckIcon,
+	CircleCheckBigIcon,
+	ListChecksIcon,
+	PencilIcon,
+	PlusIcon,
+	SearchIcon,
+	Trash2Icon,
+	XIcon,
+} from 'lucide-react'
+import { toast } from 'sonner'
 
-import { Item, ItemActions, ItemContent, ItemGroup } from '@/components/ui/item'
+import { Item } from '@/components/ui/item'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { ButtonGroup } from '@/components/ui/button-group'
 import { Button } from '@/components/ui/button'
-import {
-	AudioLinesIcon,
-	ListChecksIcon,
-	PlusIcon,
-	Trash2Icon,
-} from 'lucide-react'
+import { Input } from '@/components/ui/input'
+import { Progress } from '@/components/ui/progress'
+import { Card } from '@/components/ui/card'
 import {
 	InputGroup,
 	InputGroupAddon,
@@ -23,18 +40,18 @@ import {
 	InputGroupInput,
 } from '@/components/ui/input-group'
 import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from '@/components/ui/select'
+import {
 	Tooltip,
 	TooltipContent,
 	TooltipTrigger,
 } from '@/components/ui/tooltip'
-import { Field, FieldGroup } from '@/components/ui/field'
-import { toast } from 'sonner'
-import { getAddTodoSchema } from '@/features/shared/schemas/entries'
-import {
-	createTodo,
-	deleteTodo,
-	updateTodo,
-} from '@/features/todos/actions/todos'
+import { Field, FieldError, FieldGroup } from '@/components/ui/field'
 import { Spinner } from '@/components/ui/spinner'
 import {
 	Empty,
@@ -43,80 +60,284 @@ import {
 	EmptyMedia,
 	EmptyTitle,
 } from '@/components/ui/empty'
-import { useLocale, useTranslations } from 'next-intl'
+import { SegmentedControl } from '@/features/shared/components/SegmentedControl'
+import { getAddTodoSchema } from '@/features/shared/schemas/entries'
+import { normalizeSearch } from '@/lib/entryStatus'
+import {
+	clearCompletedTodos,
+	createTodo,
+	deleteTodos,
+	restoreTodos,
+	setTodosCompleted,
+	updateTodo,
+	type TodoSnapshot,
+} from '@/features/todos/actions/todos'
 
-const AddTodoSchema = getAddTodoSchema()
+type Todo = {
+	id: string
+	name: string
+	completed: boolean
+	createdAt: Date
+	updatedAt: Date
+}
 
-export function TodosClient({
-	todosLis,
-}: {
-	todosLis: { id: string; name: string; completed: boolean }[]
-}) {
+type Filter = 'all' | 'open' | 'done'
+type Sort = 'newest' | 'oldest' | 'az'
+
+type OptimisticAction =
+	| { type: 'add'; todo: Todo }
+	| { type: 'complete'; ids: string[]; completed: boolean }
+	| { type: 'remove'; ids: string[] }
+	| { type: 'rename'; id: string; name: string }
+
+function reduceTodos(todos: Todo[], action: OptimisticAction): Todo[] {
+	switch (action.type) {
+		case 'add':
+			return [...todos, action.todo]
+		case 'complete':
+			return todos.map(todo =>
+				action.ids.includes(todo.id)
+					? { ...todo, completed: action.completed }
+					: todo,
+			)
+		case 'remove':
+			return todos.filter(todo => !action.ids.includes(todo.id))
+		case 'rename':
+			return todos.map(todo =>
+				todo.id === action.id ? { ...todo, name: action.name } : todo,
+			)
+	}
+}
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000
+const MIN_NAME_LENGTH = 3
+
+export function TodosClient({ todosLis }: { todosLis: Todo[] }) {
 	const t = useTranslations('todos')
 	const locale = useLocale()
+	const now = useNow()
+
+	// Optimistic list: changes show at once and are replaced by the server's
+	// list when the action finishes (or roll back if it fails)
+	const [todos, applyOptimistic] = useOptimistic(todosLis, reduceTodos)
+	const [, startTransition] = useTransition()
 
 	const [voiceEnabled, setVoiceEnabled] = useState(false)
-	const [currentTaskId, setCurrentTaskId] = useState<undefined | string>()
-	const [isUpdating, setIsUpdating] = useState(false)
-	const [isDeleting, setIsDeleting] = useState(false)
-
 	const recognitionRef = useRef<SpeechRecognition | null>(null)
+	const tempCounter = useRef(0)
 
-	const isEmptyList = todosLis.length === 0
+	const [filter, setFilter] = useState<Filter>('all')
+	const [search, setSearch] = useState('')
+	const [sort, setSort] = useState<Sort>('newest')
+	const [editingId, setEditingId] = useState<string | null>(null)
+	const [draft, setDraft] = useState('')
+	const [selectMode, setSelectMode] = useState(false)
+	const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+
+	const AddTodoSchema = useMemo(
+		() => getAddTodoSchema(t('error_task_min')),
+		[t],
+	)
 
 	const form = useForm<z.infer<typeof AddTodoSchema>>({
 		resolver: zodResolver(AddTodoSchema),
-		defaultValues: {
-			name: '',
-		},
+		defaultValues: { name: '' },
 	})
 
-	async function onSubmit(data: z.infer<typeof AddTodoSchema>) {
-		const { error, message } = await createTodo(data)
+	// ─── Actions ────────────────────────────────────────────────
 
-		if (!error) {
-			toast.success(message)
-			form.reset()
-		} else {
-			toast.error(message)
+	function onSubmit(data: z.infer<typeof AddTodoSchema>) {
+		const name = data.name.trim()
+		if (name.length < MIN_NAME_LENGTH) {
+			form.setError('name', { message: t('error_task_min') })
+			return
 		}
-	}
 
-	async function handleChecked(checked: boolean, id: string) {
-		setIsUpdating(true)
-		setCurrentTaskId(id)
+		tempCounter.current += 1
+		const stamp = new Date()
+		form.reset()
 
-		try {
-			const { error, message } = await updateTodo(id, { completed: checked })
+		startTransition(async () => {
+			applyOptimistic({
+				type: 'add',
+				todo: {
+					id: `tmp-${tempCounter.current}`,
+					name,
+					completed: false,
+					createdAt: stamp,
+					updatedAt: stamp,
+				},
+			})
+			const { error, message } = await createTodo({ name })
 
-			if (!error) {
-				toast.success(message)
-			} else {
+			if (error) {
 				toast.error(message)
+				// Give the text back so nothing typed is lost
+				form.setValue('name', name)
 			}
-		} finally {
-			setIsUpdating(false)
-			setCurrentTaskId(undefined)
-		}
+		})
 	}
 
-	async function handleDelete(id: string) {
-		setIsDeleting(true)
-		setCurrentTaskId(id)
+	function toggle(todo: Todo, completed: boolean) {
+		startTransition(async () => {
+			applyOptimistic({ type: 'complete', ids: [todo.id], completed })
+			const { error, message } = await updateTodo(todo.id, { completed })
 
-		try {
-			const { error, message } = await deleteTodo(id)
+			if (error) toast.error(message)
+		})
+	}
 
-			if (!error) {
-				toast.success(message)
-			} else {
+	function rename(todo: Todo, name: string) {
+		const next = name.trim()
+		setEditingId(null)
+
+		if (next.length < MIN_NAME_LENGTH || next === todo.name) return
+
+		startTransition(async () => {
+			applyOptimistic({ type: 'rename', id: todo.id, name: next })
+			const { error, message } = await updateTodo(todo.id, { name: next })
+
+			if (error) toast.error(message)
+		})
+	}
+
+	// Undo puts the deleted tasks back with their id, state and order
+	function undo(snapshots: TodoSnapshot[]) {
+		startTransition(async () => {
+			const { error, message } = await restoreTodos(snapshots)
+
+			if (error) toast.error(message)
+		})
+	}
+
+	function offerUndo(deleted: TodoSnapshot[]) {
+		toast(
+			deleted.length === 1
+				? t('toast_deleted', { name: deleted[0].name })
+				: t('toast_deleted_many', { count: deleted.length }),
+			{
+				duration: 8000,
+				action: { label: t('label_undo'), onClick: () => undo(deleted) },
+			},
+		)
+	}
+
+	function remove(ids: string[]) {
+		startTransition(async () => {
+			applyOptimistic({ type: 'remove', ids })
+			const { error, message, deleted } = await deleteTodos(ids)
+
+			if (error) {
 				toast.error(message)
+				return
 			}
-		} finally {
-			setIsDeleting(false)
-			setCurrentTaskId(undefined)
-		}
+			offerUndo(deleted)
+		})
 	}
+
+	function clearCompleted() {
+		startTransition(async () => {
+			applyOptimistic({
+				type: 'remove',
+				ids: todos.filter(todo => todo.completed).map(todo => todo.id),
+			})
+			const { error, message, deleted } = await clearCompletedTodos()
+
+			if (error) {
+				toast.error(message)
+				return
+			}
+			if (deleted.length > 0) offerUndo(deleted)
+		})
+	}
+
+	function bulkComplete(completed: boolean) {
+		const ids = [...selectedIds]
+		stopSelecting()
+
+		startTransition(async () => {
+			applyOptimistic({ type: 'complete', ids, completed })
+			const { error, message } = await setTodosCompleted(ids, completed)
+
+			if (error) toast.error(message)
+		})
+	}
+
+	function bulkDelete() {
+		const ids = [...selectedIds]
+		stopSelecting()
+		remove(ids)
+	}
+
+	// ─── Selection ──────────────────────────────────────────────
+
+	function stopSelecting() {
+		setSelectMode(false)
+		setSelectedIds(new Set())
+	}
+
+	// ─── Derived list ───────────────────────────────────────────
+
+	const query = normalizeSearch(search)
+
+	const matching = useMemo(
+		() =>
+			query === ''
+				? todos
+				: todos.filter(todo => normalizeSearch(todo.name).includes(query)),
+		[todos, query],
+	)
+
+	const openCount = matching.filter(todo => !todo.completed).length
+	const doneCount = matching.length - openCount
+
+	const visible = useMemo(() => {
+		const rows = matching.filter(todo =>
+			filter === 'all'
+				? true
+				: filter === 'done'
+					? todo.completed
+					: !todo.completed,
+		)
+
+		return rows.sort((a, b) => {
+			if (sort === 'az') {
+				return (
+					a.name.localeCompare(b.name, locale, { sensitivity: 'base' }) ||
+					a.id.localeCompare(b.id)
+				)
+			}
+			const diff = a.createdAt.getTime() - b.createdAt.getTime()
+
+			return (sort === 'newest' ? -diff : diff) || a.id.localeCompare(b.id)
+		})
+	}, [matching, filter, sort, locale])
+
+	const totalOpen = todos.filter(todo => !todo.completed).length
+	const totalDone = todos.length - totalOpen
+	const doneThisWeek = todos.filter(
+		todo =>
+			todo.completed && now.getTime() - todo.updatedAt.getTime() <= WEEK_MS,
+	).length
+	const percentDone = todos.length > 0 ? (totalDone / todos.length) * 100 : 0
+
+	const allShownSelected =
+		visible.length > 0 && visible.every(todo => selectedIds.has(todo.id))
+
+	// After renaming, keyboard focus returns to the row's rename button
+	const lastEditedId = useRef<string | null>(null)
+	useEffect(() => {
+		if (editingId != null) {
+			lastEditedId.current = editingId
+			return
+		}
+		if (lastEditedId.current) {
+			document.getElementById(`rename-${lastEditedId.current}`)?.focus()
+			lastEditedId.current = null
+		}
+	}, [editingId])
+
+	// ─── Voice input (unchanged behaviour) ──────────────────────
 
 	const handleOnListening = () => {
 		if (typeof window !== 'undefined') {
@@ -183,8 +404,13 @@ export function TodosClient({
 		}
 	}
 
+	// ─── Render ─────────────────────────────────────────────────
+
+	const isEmptyList = todos.length === 0
+
 	return (
 		<div className='flex w-full flex-col gap-4 pb-8'>
+			{/* Composer: Enter adds the task */}
 			<form onSubmit={form.handleSubmit(onSubmit)}>
 				<FieldGroup>
 					<ButtonGroup>
@@ -197,7 +423,11 @@ export function TodosClient({
 										<InputGroup className='bg-background'>
 											<InputGroupInput
 												{...field}
+												aria-label={t('label_add_task')}
 												aria-invalid={fieldState.invalid}
+												aria-describedby={
+													fieldState.invalid ? 'todo-name-error' : undefined
+												}
 												name={field.name}
 												placeholder={t(
 													voiceEnabled
@@ -211,11 +441,13 @@ export function TodosClient({
 												<Tooltip>
 													<TooltipTrigger asChild>
 														<InputGroupButton
+															type='button'
 															onClick={handleOnListening}
 															size='icon-xs'
 															data-active={voiceEnabled}
-															className='data-[active=true]:bg-orange-100 data-[active=true]:text-orange-700 dark:data-[active=true]:bg-orange-800 dark:data-[active=true]:text-orange-100 data-[active=true]:animate-pulse'
+															className='data-[active=true]:bg-orange-100 data-[active=true]:text-orange-700 dark:data-[active=true]:bg-orange-800 dark:data-[active=true]:text-orange-100 data-[active=true]:animate-pulse motion-reduce:data-[active=true]:animate-none'
 															aria-pressed={voiceEnabled}
+															aria-label={t('label_voice_mode')}
 														>
 															<AudioLinesIcon />
 														</InputGroupButton>
@@ -227,6 +459,12 @@ export function TodosClient({
 											</InputGroupAddon>
 										</InputGroup>
 									</ButtonGroup>
+									{fieldState.invalid && (
+										<FieldError
+											id='todo-name-error'
+											errors={[fieldState.error]}
+										/>
+									)}
 								</Field>
 							)}
 						/>
@@ -235,6 +473,7 @@ export function TodosClient({
 								variant='outline'
 								size='icon'
 								type='submit'
+								aria-label={t('label_add_task')}
 								disabled={voiceEnabled || form.formState.isSubmitting}
 							>
 								{form.formState.isSubmitting ? <Spinner /> : <PlusIcon />}
@@ -243,7 +482,8 @@ export function TodosClient({
 					</ButtonGroup>
 				</FieldGroup>
 			</form>
-			{isEmptyList && (
+
+			{isEmptyList ? (
 				<Empty>
 					<EmptyHeader>
 						<EmptyMedia variant='icon'>
@@ -253,59 +493,338 @@ export function TodosClient({
 						<EmptyDescription>{t('get_started_todos')}</EmptyDescription>
 					</EmptyHeader>
 				</Empty>
-			)}
-			{!isEmptyList && (
-				<ItemGroup className='gap-2'>
-					{todosLis.map(todo => (
-						<Item
-							key={todo.id}
-							variant={'outline'}
-							size={'sm'}
-							className='bg-card hover:bg-card/50 has-aria-checked:border-sky-600 has-aria-checked:bg-sky-50 dark:has-aria-checked:border-[#4aa8dc]/40 dark:has-aria-checked:bg-[#4aa8dc]/10'
+			) : (
+				<>
+					{/* Summary */}
+					<section
+						aria-label={t('label_summary', {
+							open: totalOpen,
+							done: totalDone,
+						})}
+					>
+						<div className='grid grid-cols-3 gap-2 sm:gap-3'>
+							<Stat label={t('stat_open')} value={totalOpen} />
+							<Stat label={t('stat_done')} value={totalDone} />
+							<Stat label={t('stat_done_week')} value={doneThisWeek} />
+						</div>
+						<Progress
+							value={percentDone}
+							aria-label={t('label_progress', {
+								done: totalDone,
+								total: todos.length,
+							})}
+							className='mt-3 h-2'
+							indicatorClassName='bg-sky-600 dark:bg-[#4aa8dc] motion-reduce:transition-none'
+						/>
+					</section>
+
+					{/* Toolbar */}
+					<div className='flex flex-wrap items-center gap-2'>
+						<SegmentedControl
+							label={t('label_filters')}
+							value={filter}
+							onChange={setFilter}
+							options={[
+								{ value: 'all', label: t('tab_all'), count: matching.length },
+								{ value: 'open', label: t('tab_open'), count: openCount },
+								{ value: 'done', label: t('tab_done'), count: doneCount },
+							]}
+						/>
+						<div className='relative min-w-40 max-w-xs flex-1'>
+							<SearchIcon
+								aria-hidden
+								className='absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground'
+							/>
+							<Input
+								type='search'
+								value={search}
+								onChange={e => setSearch(e.target.value)}
+								aria-label={t('label_search')}
+								placeholder={t('placeholder_search')}
+								className='h-9 bg-background pl-8'
+							/>
+						</div>
+						<Select
+							value={sort}
+							onValueChange={value => setSort(value as Sort)}
 						>
-							<ItemContent>
-								<Label
-									className='flex items-center gap-3 has-aria-checked:[&>p]:line-through has-aria-checked:[&>p]:decoration-2 has-aria-checked:[&>p]:decoration-sky-600 dark:has-aria-checked:[&>p]:decoration-[#4aa8dc]'
-									htmlFor={todo.id}
-								>
-									{isUpdating && currentTaskId === todo.id ? (
-										<Spinner className='text-sky-600 dark:text-[#4aa8dc]' />
-									) : (
-										<Checkbox
-											id={todo.id}
-											checked={todo.completed}
-											disabled={isUpdating || isDeleting}
-											className='data-[state=checked]:border-sky-600 data-[state=checked]:bg-sky-600 data-[state=checked]:text-white dark:data-[state=checked]:border-[#4aa8dc] dark:data-[state=checked]:bg-[#4aa8dc] dark:data-[state=checked]:text-[#14171d]'
-											onCheckedChange={checked =>
-												handleChecked(checked === true, todo.id)
-											}
-										/>
-									)}
-									<p className='text-sm leading-none font-medium'>
-										{todo.name}
-									</p>
-								</Label>
-							</ItemContent>
-							<ItemActions>
-								<Button
-									type='button'
-									variant='outline'
-									size='icon-sm'
-									className='size-6 text-destructive'
-									onClick={() => handleDelete(todo.id)}
-									disabled={isUpdating || isDeleting}
-								>
-									{isDeleting && currentTaskId === todo.id ? (
-										<Spinner className='text-sky-600 dark:text-[#4aa8dc]' />
-									) : (
-										<Trash2Icon className='size-4' />
-									)}
+							<SelectTrigger
+								size='sm'
+								className='min-w-36 bg-background'
+								aria-label={t('label_sort')}
+							>
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value='newest'>{t('sort_newest')}</SelectItem>
+								<SelectItem value='oldest'>{t('sort_oldest')}</SelectItem>
+								<SelectItem value='az'>{t('sort_az')}</SelectItem>
+							</SelectContent>
+						</Select>
+						<div className='ml-auto flex items-center gap-2'>
+							{totalDone > 0 && !selectMode && (
+								<Button variant='outline' size='sm' onClick={clearCompleted}>
+									<Trash2Icon className='size-3.5' aria-hidden />
+									{t('label_clear_completed')}
 								</Button>
-							</ItemActions>
-						</Item>
-					))}
-				</ItemGroup>
+							)}
+							<Button
+								variant={selectMode ? 'secondary' : 'outline'}
+								size='sm'
+								aria-pressed={selectMode}
+								onClick={() =>
+									selectMode ? stopSelecting() : setSelectMode(true)
+								}
+							>
+								<CircleCheckBigIcon className='size-3.5' aria-hidden />
+								{selectMode ? t('label_stop_selecting') : t('label_select')}
+							</Button>
+						</div>
+					</div>
+
+					{/* Bulk bar (select mode) */}
+					{selectMode && (
+						<div
+							role='toolbar'
+							aria-label={t('label_selected', { count: selectedIds.size })}
+							className='flex flex-wrap items-center gap-2 rounded-md border bg-muted px-3 py-2'
+						>
+							<div className='flex items-center gap-2'>
+								<Checkbox
+									id='todos-select-all'
+									checked={
+										allShownSelected
+											? true
+											: selectedIds.size > 0
+												? 'indeterminate'
+												: false
+									}
+									onCheckedChange={checked =>
+										setSelectedIds(
+											checked === true
+												? new Set(visible.map(todo => todo.id))
+												: new Set(),
+										)
+									}
+								/>
+								<Label htmlFor='todos-select-all' className='text-sm'>
+									{t('label_select_all')}
+								</Label>
+							</div>
+							<p role='status' className='text-sm font-medium tabular-nums'>
+								{t('label_selected', { count: selectedIds.size })}
+							</p>
+							<div className='ml-auto flex flex-wrap gap-2'>
+								<Button
+									size='sm'
+									variant='outline'
+									disabled={selectedIds.size === 0}
+									onClick={() => bulkComplete(true)}
+								>
+									<CheckIcon className='size-3.5' aria-hidden />
+									{t('label_mark_done')}
+								</Button>
+								<Button
+									size='sm'
+									variant='outline'
+									disabled={selectedIds.size === 0}
+									onClick={() => bulkComplete(false)}
+								>
+									{t('label_mark_open')}
+								</Button>
+								<Button
+									size='sm'
+									variant='outline'
+									className='text-destructive hover:text-destructive'
+									disabled={selectedIds.size === 0}
+									onClick={bulkDelete}
+								>
+									<Trash2Icon className='size-3.5' aria-hidden />
+									{t('label_delete')}
+								</Button>
+							</div>
+						</div>
+					)}
+
+					<p
+						role='status'
+						className='text-sm text-muted-foreground tabular-nums'
+					>
+						{t('label_showing', { count: visible.length })}
+					</p>
+
+					{visible.length === 0 ? (
+						<Empty>
+							<EmptyHeader>
+								<EmptyMedia variant='icon'>
+									<ListChecksIcon />
+								</EmptyMedia>
+								<EmptyTitle>
+									{query !== ''
+										? t('empty_search_title', { query: search.trim() })
+										: filter === 'done'
+											? t('empty_done_title')
+											: t('empty_open_title')}
+								</EmptyTitle>
+								<EmptyDescription>
+									{query !== ''
+										? t('empty_search_desc')
+										: filter === 'done'
+											? t('empty_done_desc')
+											: t('empty_open_desc')}
+								</EmptyDescription>
+							</EmptyHeader>
+						</Empty>
+					) : (
+						<ul className='flex flex-col gap-2'>
+							{visible.map(todo => {
+								const pending = todo.id.startsWith('tmp-')
+								const isEditing = editingId === todo.id
+								const nameId = `todo-name-${todo.id}`
+
+								return (
+									<li key={todo.id}>
+										<Item
+											variant='outline'
+											size='sm'
+											data-done={todo.completed}
+											data-selected={selectedIds.has(todo.id)}
+											className='min-h-11 flex-nowrap bg-card data-[done=true]:border-sky-600 data-[done=true]:bg-sky-50 data-[selected=true]:ring-2 data-[selected=true]:ring-ring dark:data-[done=true]:border-[#4aa8dc]/40 dark:data-[done=true]:bg-[#4aa8dc]/10'
+										>
+											{isEditing ? (
+												<form
+													className='flex min-w-0 flex-1 items-center gap-2'
+													onSubmit={e => {
+														e.preventDefault()
+														rename(todo, draft)
+													}}
+												>
+													<Input
+														autoFocus
+														value={draft}
+														onChange={e => setDraft(e.target.value)}
+														onKeyDown={e => {
+															if (e.key === 'Escape') {
+																e.stopPropagation()
+																setEditingId(null)
+															}
+														}}
+														aria-label={t('label_task_name')}
+														className='h-9 min-w-0 flex-1'
+														autoComplete='off'
+													/>
+													<Button
+														type='submit'
+														size='icon-sm'
+														variant='outline'
+														className='size-9'
+														aria-label={t('label_save')}
+													>
+														<CheckIcon aria-hidden />
+													</Button>
+													<Button
+														type='button'
+														size='icon-sm'
+														variant='outline'
+														className='size-9'
+														aria-label={t('label_cancel')}
+														onClick={() => setEditingId(null)}
+													>
+														<XIcon aria-hidden />
+													</Button>
+												</form>
+											) : (
+												<>
+													<Label
+														className='flex min-h-11 min-w-0 flex-1 items-center gap-3 py-1'
+														htmlFor={`todo-box-${todo.id}`}
+													>
+														{selectMode ? (
+															<Checkbox
+																id={`todo-box-${todo.id}`}
+																checked={selectedIds.has(todo.id)}
+																aria-labelledby={nameId}
+																onCheckedChange={checked =>
+																	setSelectedIds(prev => {
+																		const next = new Set(prev)
+																		if (checked === true) next.add(todo.id)
+																		else next.delete(todo.id)
+																		return next
+																	})
+																}
+															/>
+														) : (
+															<Checkbox
+																id={`todo-box-${todo.id}`}
+																checked={todo.completed}
+																disabled={pending}
+																aria-labelledby={nameId}
+																className='data-[state=checked]:border-sky-600 data-[state=checked]:bg-sky-600 data-[state=checked]:text-white dark:data-[state=checked]:border-[#4aa8dc] dark:data-[state=checked]:bg-[#4aa8dc] dark:data-[state=checked]:text-[#14171d]'
+																onCheckedChange={checked =>
+																	toggle(todo, checked === true)
+																}
+															/>
+														)}
+														<span
+															id={nameId}
+															className='min-w-0 break-words text-sm leading-snug font-medium group-data-[done=true]/item:line-through group-data-[done=true]/item:decoration-2 group-data-[done=true]/item:decoration-sky-600 dark:group-data-[done=true]/item:decoration-[#4aa8dc]'
+														>
+															{todo.name}
+														</span>
+													</Label>
+													{!selectMode && (
+														<div className='flex shrink-0 items-center gap-1'>
+															<Button
+																id={`rename-${todo.id}`}
+																type='button'
+																variant='ghost'
+																size='icon-sm'
+																className='size-9'
+																disabled={pending}
+																aria-label={t('label_rename', {
+																	name: todo.name,
+																})}
+																onClick={() => {
+																	setDraft(todo.name)
+																	setEditingId(todo.id)
+																}}
+															>
+																<PencilIcon className='size-4' aria-hidden />
+															</Button>
+															<Button
+																type='button'
+																variant='ghost'
+																size='icon-sm'
+																className='size-9 text-destructive hover:text-destructive'
+																disabled={pending}
+																aria-label={t('label_delete_task', {
+																	name: todo.name,
+																})}
+																onClick={() => remove([todo.id])}
+															>
+																<Trash2Icon className='size-4' aria-hidden />
+															</Button>
+														</div>
+													)}
+												</>
+											)}
+										</Item>
+									</li>
+								)
+							})}
+						</ul>
+					)}
+				</>
 			)}
 		</div>
+	)
+}
+
+function Stat({ label, value }: { label: string; value: number }) {
+	return (
+		<Card className='gap-1 px-3 py-3 shadow-none sm:px-4'>
+			<p className='text-xs text-muted-foreground'>{label}</p>
+			<p className='text-2xl font-semibold tabular-nums'>{value}</p>
+		</Card>
 	)
 }
