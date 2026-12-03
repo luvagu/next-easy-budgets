@@ -36,6 +36,7 @@ import { inventoryTableFeatures } from './data-table/tableFeatures'
 import { DataTablePagination } from './data-table/DataTablePagination'
 import { DataTableToolbar } from './data-table/DataTableToolbar'
 import { InventoryHeader } from './InventoryHeader'
+import { InventoryCommandMenu } from './InventoryCommandMenu'
 import { InventoryStats } from './InventoryStats'
 import { InventoryInsights } from './InventoryInsights'
 import { BulkBar } from './BulkBar'
@@ -164,6 +165,7 @@ export function InventoryTable({
 	const [calcOpen, setCalcOpen] = useState(false)
 	const [historyOpen, setHistoryOpen] = useState(false)
 	const [taxonomyOpen, setTaxonomyOpen] = useState(false)
+	const [commandOpen, setCommandOpen] = useState(false)
 
 	// Server-side filter state (also kept in the URL)
 	const [tab, setTab] = useState<Tab>('all')
@@ -675,6 +677,20 @@ export function InventoryTable({
 
 	// "/" jumps to the search box (unless the user is typing somewhere)
 	const searchRef = useRef<HTMLInputElement>(null)
+
+	// Ctrl/Cmd + K opens the command menu (works while typing, too)
+	useEffect(() => {
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (event.key.toLowerCase() !== 'k' || event.altKey || event.shiftKey) {
+				return
+			}
+			if (!event.metaKey && !event.ctrlKey) return
+			event.preventDefault()
+			setCommandOpen(open => !open)
+		}
+		document.addEventListener('keydown', onKeyDown)
+		return () => document.removeEventListener('keydown', onKeyDown)
+	}, [])
 	useEffect(() => {
 		const onKeyDown = (event: KeyboardEvent) => {
 			if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) {
@@ -719,6 +735,7 @@ export function InventoryTable({
 				onSalesHistory={() => setHistoryOpen(true)}
 				onExportAll={handleExportAll}
 				isExporting={isBulkBusy}
+				onCommandMenu={() => setCommandOpen(true)}
 				onTaxonomy={() => setTaxonomyOpen(true)}
 			/>
 
@@ -1022,6 +1039,29 @@ export function InventoryTable({
 				onOpenChange={setStockDialogOpen}
 				item={stockItem}
 				onSuccess={handleFormSuccess}
+			/>
+
+			<InventoryCommandMenu
+				open={commandOpen}
+				onOpenChange={setCommandOpen}
+				onRegisterSale={handleOpenSale}
+				onAddItem={() => {
+					setEditItem(null)
+					setItemFormOpen(true)
+				}}
+				onExportAll={handleExportAll}
+				onCalculator={() => {
+					onNeedRates()
+					setCalcOpen(true)
+				}}
+				onBulkUpload={() => setBulkUploadOpen(true)}
+				onSalesHistory={() => setHistoryOpen(true)}
+				onTaxonomy={() => setTaxonomyOpen(true)}
+				onShowTab={handleTabChange}
+				onSearch={text => {
+					setSearchInput(text)
+					searchRef.current?.focus()
+				}}
 			/>
 
 			<SalePanel

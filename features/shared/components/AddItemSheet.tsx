@@ -5,6 +5,7 @@ import {
 	useCallback,
 	useContext,
 	useMemo,
+	useRef,
 	useState,
 	type ReactNode,
 } from 'react'
@@ -68,7 +69,18 @@ export function AddItemSheetProvider({
 		defaultValues: { name: '', amount: 0 },
 	})
 
-	const openAddItem = useCallback(() => setOpen(true), [])
+	// The button that opened the sheet. It can be gone by the time the sheet
+	// closes (the empty-state button disappears once an item exists, a refresh
+	// can remount the header), so focus falls back to the header's button.
+	const openerRef = useRef<HTMLElement | null>(null)
+
+	const openAddItem = useCallback(() => {
+		openerRef.current =
+			document.activeElement instanceof HTMLElement
+				? document.activeElement
+				: null
+		setOpen(true)
+	}, [])
 	const value = useMemo(() => ({ openAddItem }), [openAddItem])
 
 	const submit = (keepOpen: boolean) =>
@@ -103,7 +115,17 @@ export function AddItemSheetProvider({
 		<AddItemContext.Provider value={value}>
 			{children}
 			<Sheet open={open} onOpenChange={onOpenChange}>
-				<SheetContent className='w-full gap-0 sm:max-w-md'>
+				<SheetContent
+					className='w-full gap-0 sm:max-w-md'
+					onCloseAutoFocus={event => {
+						event.preventDefault()
+						const opener = openerRef.current
+						const target = opener?.isConnected
+							? opener
+							: document.querySelector<HTMLElement>('[data-add-item-trigger]')
+						target?.focus()
+					}}
+				>
 					<SheetHeader>
 						<SheetTitle>{t(`label_add_${entry}_item`)}</SheetTitle>
 						<SheetDescription>
