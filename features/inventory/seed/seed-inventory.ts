@@ -11,6 +11,7 @@
  */
 
 import { db } from '@/drizzle/db'
+import { toDateString } from '@/lib/dates'
 import {
 	ExchangeRatesCacheTable,
 	InventoryCategoriesTable,
@@ -185,7 +186,7 @@ async function seed() {
 			totalDebt: 48.75,
 			bgColor: 'emerald',
 			isAgainst: false,
-			dueDate,
+			dueDate: toDateString(dueDate),
 		})
 		.returning()
 

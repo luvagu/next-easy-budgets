@@ -1,6 +1,7 @@
 'use server'
 
 import {
+	getCreateLoanEntrySchema,
 	getLoanEntrySchema,
 	getEntryItemSchema,
 	getEntryItemsSchema,
@@ -23,16 +24,21 @@ import { getLocale, getTranslations } from 'next-intl/server'
 import { TABS } from '@/constants/types'
 
 const LoanEntrySchema = getLoanEntrySchema()
+const CreateLoanEntrySchema = getCreateLoanEntrySchema()
 const EntryItemSchema = getEntryItemSchema()
 const UpdateEntryItemsSchema = getEntryItemsSchema()
 const MoveItemsSchema = getMoveItemsSchema({})
 
-export async function createLoan(unsafeData: z.infer<typeof LoanEntrySchema>) {
+export async function createLoan(
+	unsafeData: z.infer<typeof LoanEntrySchema>,
+): Promise<
+	| { error: true; message: string; reason?: string }
+	| { error: false; message: string; id: string }
+> {
 	const { userId } = await auth()
-	const locale = await getLocale()
 	const t = await getTranslations('server_messages')
 
-	const { success, data } = LoanEntrySchema.safeParse(unsafeData)
+	const { success, data } = CreateLoanEntrySchema.safeParse(unsafeData)
 	const errorMessage = t('error_creating_loan')
 
 	if (!success || userId == null) {
@@ -57,10 +63,14 @@ export async function createLoan(unsafeData: z.infer<typeof LoanEntrySchema>) {
 		}
 	}
 
-	if (newLoan != null) {
-		redirect(`/${locale}/dashboard/loan/${newLoan.id}/edit?tab=${TABS.DETAILS}`)
-	} else {
-		redirect(`/${locale}/dashboard/${TABS.LOANS}`)
+	if (newLoan == null) {
+		return { error: true, message: errorMessage }
+	}
+
+	return {
+		error: false,
+		message: t('success_creating_loan'),
+		id: newLoan.id,
 	}
 }
 

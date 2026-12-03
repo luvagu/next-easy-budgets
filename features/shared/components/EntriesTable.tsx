@@ -1,5 +1,6 @@
 'use client'
 
+import { parseDateString } from '@/lib/dates'
 import { useFormatter, useLocale, useTranslations } from 'next-intl'
 import { ArchiveIcon } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -161,7 +162,7 @@ export function EntriesTable({
 										)}
 									>
 										{showDue
-											? format.dateTime(new Date(entry.dueDate as Date), {
+											? format.dateTime(parseDateString(entry.dueDate as string), {
 													year: 'numeric',
 													month: 'short',
 													day: 'numeric',

@@ -1,22 +1,20 @@
 import { z } from 'zod'
+import { todayDateString } from '@/lib/dates'
 import { getCardBgColorNames } from '@/lib/utils'
 
-const getGenericEntryTypes = (message: string, pastDateMessage?: string) => {
+const getGenericEntryTypes = (message: string) => {
 	return z.object({
-		name: z.string().min(3, message),
+		name: z.string().trim().min(3, message),
 		amount: z.number().nonnegative(message),
-		totalQuota: z.number().nonnegative(message),
-		totalDebt: z.number().nonnegative(message),
+		totalQuota: z.number().positive(message),
+		totalDebt: z.number().positive(message),
 		bgColor: z.enum([...getCardBgColorNames()]),
 		isAgainst: z.boolean(),
-		dueDate: z.date().refine(
-			date => {
-				const today = new Date()
-				today.setHours(0, 0, 0, 0)
-				return date >= today
-			},
-			{ message: pastDateMessage ?? 'Due date cannot be in the past' }
-		),
+		// Optional calendar date as `YYYY-MM-DD` (see lib/dates.ts).
+		dueDate: z
+			.string()
+			.regex(/^\d{4}-\d{2}-\d{2}$/, message)
+			.nullable(),
 	})
 }
 
@@ -27,17 +25,25 @@ export const getBudgetEntrySchema = (message = 'Required') =>
 		bgColor: true,
 	})
 
-export const getLoanEntrySchema = (
-	message = 'Required',
-	pastDateMessage?: string
-) =>
-	getGenericEntryTypes(message, pastDateMessage).pick({
+/** Fields of a loan; used as is when editing (an old due date stays valid). */
+export const getLoanEntrySchema = (message = 'Required') =>
+	getGenericEntryTypes(message).pick({
 		name: true,
 		totalDebt: true,
 		bgColor: true,
 		isAgainst: true,
 		dueDate: true,
 	})
+
+/** Creating a loan additionally rejects a due date in the past. */
+export const getCreateLoanEntrySchema = (
+	message = 'Required',
+	pastDateMessage = 'Due date cannot be in the past',
+) =>
+	getLoanEntrySchema(message).refine(
+		({ dueDate }) => dueDate == null || dueDate >= todayDateString(),
+		{ message: pastDateMessage, path: ['dueDate'] },
+	)
 
 export const getEntryItemSchema = (message = 'Required') =>
 	getGenericEntryTypes(message).pick({

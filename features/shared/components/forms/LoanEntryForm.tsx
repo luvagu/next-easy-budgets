@@ -1,82 +1,158 @@
 'use client'
 
-import { Controller, useForm } from 'react-hook-form'
+import { useEffect, useState } from 'react'
+import { useForm, useWatch } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
+import { useLocale, useTranslations } from 'next-intl'
+import { HandCoinsIcon, BanknoteArrowDown } from 'lucide-react'
+import { toast } from 'sonner'
 import {
 	Form,
 	FormControl,
+	FormDescription,
 	FormField,
 	FormItem,
 	FormLabel,
 	FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import { useTranslations } from 'next-intl'
-import { Button } from '@/components/ui/button'
-import { getLoanEntrySchema } from '@/features/shared/schemas/entries'
-import { Switch } from '@/components/ui/switch'
-import { Label } from '@/components/ui/label'
-import { toast } from 'sonner'
-import { CardBgColorsRG } from './CardBgColorsRG'
-import { UpdateLoanEntry } from '@/constants/types'
+import {
+	ENTRY_TYPES,
+	SharedEntryFields,
+	TABS,
+	UpdateLoanEntry,
+} from '@/constants/types'
 import { createLoan, updateLoan } from '@/features/loans/actions/loans'
-import { useEffect } from 'react'
+import {
+	getCreateLoanEntrySchema,
+	getLoanEntrySchema,
+} from '@/features/shared/schemas/entries'
+import { useRouter } from '@/i18n/navigation'
+import { todayDateString } from '@/lib/dates'
+import { SegmentedControl } from '../SegmentedControl'
+import { ColorSwatchGroup } from './ColorSwatchGroup'
+import { CurrencyField } from './CurrencyField'
+import { DueDateField } from './DueDateField'
+import { EntryFormFrame } from './EntryFormFrame'
+import { EntryFormPreview } from './EntryFormPreview'
+import { EntryFormSection } from './EntryFormSection'
 
-export function LoanEntryForm({ loan }: UpdateLoanEntry) {
+type LoanFormValues = z.infer<ReturnType<typeof getLoanEntrySchema>>
+
+export function LoanEntryForm({
+	loan,
+	context,
+}: UpdateLoanEntry & {
+	/** Create flow only: active loans already in the section. */
+	context?: { count: number; amount: number }
+}) {
 	const t = useTranslations('forms')
+	const locale = useLocale()
+	const router = useRouter()
 
+	const isEdit = loan != null
 	const message = t('required')
 
-	const pastDateMessage = t('error_past_date')
+	const schema = isEdit
+		? getLoanEntrySchema(message)
+		: getCreateLoanEntrySchema(message, t('error_past_date'))
 
-	const LoanEntrySchema = getLoanEntrySchema(message, pastDateMessage)
+	const defaults: LoanFormValues = {
+		name: loan?.name ?? '',
+		totalDebt: loan?.totalDebt ?? 0,
+		bgColor: loan?.bgColor ?? 'sky',
+		isAgainst: loan?.isAgainst ?? false,
+		dueDate: loan?.dueDate ?? null,
+	}
 
-	const form = useForm<z.infer<typeof LoanEntrySchema>>({
-		resolver: zodResolver(LoanEntrySchema),
-		defaultValues: {
-			name: loan?.name ?? '',
-			totalDebt: loan?.totalDebt ?? 0,
-			bgColor: loan?.bgColor ?? 'sky',
-			isAgainst: loan?.isAgainst ?? false,
-			dueDate: loan?.dueDate ?? (undefined as unknown as Date),
-		},
+	const form = useForm<LoanFormValues>({
+		resolver: zodResolver(schema),
+		mode: 'onTouched',
+		defaultValues: defaults,
 	})
 
-	const onSubmit = async (values: z.infer<typeof LoanEntrySchema>) => {
-		const action = loan == null ? createLoan : updateLoan.bind(null, loan.id)
-		const response = await action(values)
+	// True from a successful create until the next page shows up.
+	const [isRedirecting, setIsRedirecting] = useState(false)
 
-		if (loan && !response?.error) {
-			toast.success(response?.message)
+	const onSubmit = async (values: LoanFormValues) => {
+		if (isEdit) {
+			const response = await updateLoan(loan.id, values)
+
+			if (response?.error) {
+				toast.error(response.message, { description: response.reason })
+			} else {
+				toast.success(response?.message)
+			}
+
+			return
 		}
 
-		if (response?.error) {
-			toast.error(response.message, {
-				description: response?.reason,
-			})
+		const response = await createLoan(values)
+
+		if (response.error) {
+			toast.error(response.message, { description: response.reason })
+			return
 		}
+
+		toast.success(response.message)
+		setIsRedirecting(true)
+		router.push(`/dashboard/loan/${response.id}/edit?tab=${TABS.ITEMS}`)
 	}
 
 	useEffect(() => {
 		if (loan) {
 			form.reset({
-				name: loan?.name ?? '',
-				totalDebt: loan?.totalDebt ?? 0,
-				bgColor: loan?.bgColor ?? 'sky',
-				isAgainst: loan?.isAgainst ?? false,
-				dueDate: loan?.dueDate ?? undefined,
+				name: loan.name ?? '',
+				totalDebt: loan.totalDebt ?? 0,
+				bgColor: loan.bgColor ?? 'sky',
+				isAgainst: loan.isAgainst ?? false,
+				dueDate: loan.dueDate ?? null,
 			})
 		}
 	}, [form, loan])
 
+	useEffect(() => {
+		if (!isEdit) form.setFocus('name')
+	}, [form, isEdit])
+
+	const values = useWatch({ control: form.control })
+
+	const preview: SharedEntryFields = {
+		id: 'preview',
+		name: values.name?.trim() || t('preview_untitled_loan'),
+		bgColor: values.bgColor ?? 'sky',
+		totalDebt: values.totalDebt ?? 0,
+		isAgainst: values.isAgainst ?? false,
+		dueDate: values.dueDate ?? null,
+		installmensTotal: 0,
+		dueAmount: values.totalDebt ?? 0,
+		isArchived: false,
+	}
+
 	return (
 		<Form {...form}>
-			<form
+			<EntryFormFrame
 				onSubmit={form.handleSubmit(onSubmit)}
-				className='flex flex-col gap-6'
+				submitLabel={isEdit ? t('label_save_changes') : t('label_create_loan')}
+				cancelHref={isEdit ? undefined : '/dashboard/loans'}
+				isPending={form.formState.isSubmitting || isRedirecting}
+				showErrorSummary={
+					form.formState.submitCount > 0 &&
+					Object.keys(form.formState.errors).length > 0
+				}
+				aside={
+					isEdit ? undefined : (
+						<EntryFormPreview
+							type={ENTRY_TYPES.LOAN}
+							entry={preview}
+							locale={locale}
+							context={context ?? { count: 0, amount: 0 }}
+						/>
+					)
+				}
 			>
-				<div className='grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-6'>
+				<EntryFormSection title={t('section_basics')}>
 					<FormField
 						control={form.control}
 						name='name'
@@ -84,8 +160,9 @@ export function LoanEntryForm({ loan }: UpdateLoanEntry) {
 							<FormItem>
 								<FormLabel>{t('label_name')}</FormLabel>
 								<FormControl>
-									<Input {...field} />
+									<Input {...field} autoComplete='off' />
 								</FormControl>
+								<FormDescription>{t('hint_name')}</FormDescription>
 								<FormMessage />
 							</FormItem>
 						)}
@@ -95,39 +172,15 @@ export function LoanEntryForm({ loan }: UpdateLoanEntry) {
 						name='totalDebt'
 						render={({ field }) => (
 							<FormItem>
-								<FormLabel>{t(`label_loan_amount`)}</FormLabel>
+								<FormLabel>{t('label_loan_amount')}</FormLabel>
 								<FormControl>
-									<Input
-										type='number'
-										{...field}
-										step='any'
-										min={1}
-										onChange={e =>
-											field.onChange(
-												isNaN(e.target.valueAsNumber)
-													? ''
-													: e.target.valueAsNumber,
-											)
-										}
-										// {...form.register('totalDebt', { valueAsNumber: true })}
-									/>
-								</FormControl>
-								<FormMessage />
-							</FormItem>
-						)}
-					/>
-					<Controller
-						control={form.control}
-						name='bgColor'
-						render={({ field }) => (
-							<FormItem>
-								<FormLabel>{t('label_card_bg_color')}</FormLabel>
-								<FormControl>
-									<CardBgColorsRG
+									<CurrencyField
 										value={field.value}
 										onChange={field.onChange}
+										onBlur={field.onBlur}
 									/>
 								</FormControl>
+								<FormDescription>{t('hint_loan_amount')}</FormDescription>
 								<FormMessage />
 							</FormItem>
 						)}
@@ -137,23 +190,37 @@ export function LoanEntryForm({ loan }: UpdateLoanEntry) {
 						name='isAgainst'
 						render={({ field }) => (
 							<FormItem>
-								<FormLabel>{t('label_loan_type')}</FormLabel>
-								<div className='flex items-center gap-2'>
-									<FormControl>
-										<Switch
-											id='for-orp-against'
-											checked={field.value}
-											onCheckedChange={field.onChange}
-										/>
-									</FormControl>
-									<Label htmlFor='for-orp-against'>
-										{t(field.value ? 'label_loan_against' : 'label_loan_for')}
-									</Label>
-								</div>
+								<FormLabel id='loan-type-label'>
+									{t('label_loan_type')}
+								</FormLabel>
+								<SegmentedControl
+									label={t('label_loan_type')}
+									value={field.value ? 'against' : 'for'}
+									onChange={value => field.onChange(value === 'against')}
+									options={[
+										{
+											value: 'for',
+											label: t('label_loan_for'),
+											icon: <HandCoinsIcon aria-hidden />,
+										},
+										{
+											value: 'against',
+											label: t('label_loan_against'),
+											icon: <BanknoteArrowDown aria-hidden />,
+										},
+									]}
+									className='w-fit'
+								/>
+								<FormDescription>
+									{t(field.value ? 'hint_loan_against' : 'hint_loan_for')}
+								</FormDescription>
 								<FormMessage />
 							</FormItem>
 						)}
 					/>
+				</EntryFormSection>
+
+				<EntryFormSection title={t('section_schedule')}>
 					<FormField
 						control={form.control}
 						name='dueDate'
@@ -161,31 +228,40 @@ export function LoanEntryForm({ loan }: UpdateLoanEntry) {
 							<FormItem>
 								<FormLabel>{t('label_loan_due_date')}</FormLabel>
 								<FormControl>
-									<Input
-										type='date'
-										value={
-											field.value
-												? new Date(field.value).toISOString().split('T')[0]
-												: ''
-										}
-										onChange={e =>
-											field.onChange(
-												e.target.value ? new Date(e.target.value) : null,
-											)
-										}
+									<DueDateField
+										value={field.value}
+										onChange={field.onChange}
+										onBlur={field.onBlur}
+										min={isEdit ? undefined : todayDateString()}
+									/>
+								</FormControl>
+								<FormDescription>{t('hint_due_date')}</FormDescription>
+								<FormMessage />
+							</FormItem>
+						)}
+					/>
+				</EntryFormSection>
+
+				<EntryFormSection title={t('section_appearance')}>
+					<FormField
+						control={form.control}
+						name='bgColor'
+						render={({ field }) => (
+							<FormItem>
+								<FormLabel>{t('label_card_bg_color')}</FormLabel>
+								<FormControl>
+									<ColorSwatchGroup
+										value={field.value}
+										onChange={field.onChange}
+										onBlur={field.onBlur}
 									/>
 								</FormControl>
 								<FormMessage />
 							</FormItem>
 						)}
 					/>
-				</div>
-				<div className='self-end'>
-					<Button disabled={form.formState.isSubmitting} type='submit'>
-						{t('label_save')}
-					</Button>
-				</div>
-			</form>
+				</EntryFormSection>
+			</EntryFormFrame>
 		</Form>
 	)
 }

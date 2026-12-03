@@ -1,5 +1,6 @@
 'use client'
 
+import { parseDateString } from '@/lib/dates'
 import { useId } from 'react'
 import { Link } from '@/i18n/navigation'
 import { Card } from '@/components/ui/card'
@@ -61,7 +62,7 @@ export function EntryCard({
 	const dueDateText =
 		isLoan && !isPaid && dueDate
 			? t('label_loan_due_date', {
-					date: format.dateTime(new Date(dueDate), {
+					date: format.dateTime(parseDateString(dueDate as string), {
 						year: 'numeric',
 						month: 'short',
 						day: 'numeric',
@@ -181,7 +182,7 @@ export function EntryCard({
 									{dueDateText}
 									<span className='text-muted-foreground'>
 										{' · '}
-										{format.relativeTime(new Date(dueDate as Date), now)}
+										{format.relativeTime(parseDateString(dueDate as string), now)}
 									</span>
 								</span>
 							</p>

@@ -1,4 +1,5 @@
 import type { CardBgColors } from '@/constants/types'
+import { daysUntilDateString, parseDateString } from '@/lib/dates'
 import { getDueDateStatus, isLoanPaid } from '@/lib/utils'
 
 /** Days before the due date at which an unpaid loan counts as "due soon". */
@@ -24,7 +25,7 @@ export const BUDGET_STATUSES: BudgetStatus[] = ['over', 'warning', 'healthy']
 type LoanLike = {
 	totalDebt?: number | null
 	installmensTotal?: number | null
-	dueDate?: Date | null
+	dueDate?: string | null
 }
 
 type BudgetLike = {
@@ -32,20 +33,12 @@ type BudgetLike = {
 	expensesTotal?: number | null
 }
 
-function daysUntilDue(dueDate: Date) {
-	const today = new Date()
-	today.setHours(0, 0, 0, 0)
-	const due = new Date(new Date(dueDate).setHours(0, 0, 0, 0))
-
-	return Math.round((due.getTime() - today.getTime()) / 86_400_000)
-}
-
 export function getLoanStatus(loan: LoanLike): LoanStatus {
 	if (isLoanPaid(loan)) return 'paid'
 
 	if (loan.dueDate) {
 		if (getDueDateStatus(loan.dueDate).isOverdue) return 'overdue'
-		if (daysUntilDue(loan.dueDate) <= DUE_SOON_DAYS) return 'dueSoon'
+		if (daysUntilDateString(loan.dueDate) <= DUE_SOON_DAYS) return 'dueSoon'
 	}
 
 	return (loan.installmensTotal ?? 0) > 0 ? 'inProgress' : 'notStarted'
@@ -186,7 +179,9 @@ export function sortEntries<T extends SortableEntry>(
 			: BUDGET_STATUSES.indexOf(getBudgetStatus(entry))
 
 	const dueTime = (entry: T) =>
-		entry.dueDate ? new Date(entry.dueDate).getTime() : Number.POSITIVE_INFINITY
+		entry.dueDate
+			? parseDateString(entry.dueDate).getTime()
+			: Number.POSITIVE_INFINITY
 
 	const total = (entry: T) => (isLoan ? entry.totalDebt : entry.totalQuota) ?? 0
 

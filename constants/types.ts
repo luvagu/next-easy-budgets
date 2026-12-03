@@ -106,7 +106,7 @@ export type SharedEntryFields = {
 	installmensTotal?: number | null
 	availableQuota?: number | null
 	dueAmount?: number | null
-	dueDate?: Date | null
+	dueDate?: string | null
 	amount?: number | null
 	bgColor: CardBgColors
 	isArchived?: boolean
@@ -134,7 +134,7 @@ export type LoanEntryFields = {
 	isAgainst?: boolean | null
 	installmensTotal?: number | null
 	dueAmount?: number | null
-	dueDate?: Date | null
+	dueDate?: string | null
 	bgColor: CardBgColors
 	isArchived?: boolean
 	createdAt?: Date
@@ -186,7 +186,7 @@ export type LoanEntryDetails = {
 	installmensTotal?: number | null
 	dueAmount?: number | null
 	isAgainst: boolean
-	dueDate: Date | null
+	dueDate: string | null
 	isArchived?: boolean
 	loanInstallments: {
 		id: string
@@ -204,7 +204,7 @@ export type UpdateLoanEntry = {
 		bgColor: CardBgColors
 		totalDebt: number
 		isAgainst: boolean
-		dueDate: Date | null
+		dueDate: string | null
 	}
 }
 

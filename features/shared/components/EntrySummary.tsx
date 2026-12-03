@@ -1,5 +1,6 @@
 'use client'
 
+import { parseDateString } from '@/lib/dates'
 import { useFormatter, useLocale, useNow, useTranslations } from 'next-intl'
 import { CalendarClockIcon } from 'lucide-react'
 import { Card } from '@/components/ui/card'
@@ -108,7 +109,7 @@ export function EntrySummary({
 							<CalendarClockIcon className='size-4 shrink-0' aria-hidden />
 							<span>
 								{t('label_loan_due_date', {
-									date: format.dateTime(new Date(dueDate), {
+									date: format.dateTime(parseDateString(dueDate), {
 										year: 'numeric',
 										month: 'short',
 										day: 'numeric',
@@ -116,7 +117,7 @@ export function EntrySummary({
 								})}
 								<span className='text-muted-foreground'>
 									{' · '}
-									{format.relativeTime(new Date(dueDate), now)}
+									{format.relativeTime(parseDateString(dueDate), now)}
 								</span>
 							</span>
 						</p>

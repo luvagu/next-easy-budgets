@@ -12,13 +12,6 @@ import {
 } from '@/constants/types'
 import { LoanEntryForm } from '@/features/shared/components/forms/LoanEntryForm'
 import { BudgetEntryForm } from '@/features/shared/components/forms/BudgetEntryForm'
-import {
-	Card,
-	CardContent,
-	CardDescription,
-	CardHeader,
-	CardTitle,
-} from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { EntryDetailHeader } from '@/features/shared/components/EntryDetailHeader'
 import { EntryItemsSection } from '@/features/shared/components/EntryItemsSection'
@@ -99,12 +92,7 @@ export default async function EditEntryPage({
 					/>
 				</TabsContent>
 				<TabsContent value={TABS.DETAILS}>
-					<EntryDetails
-						title={t(`form_${entry}_details_title`)}
-						description={t(`form_${entry}_description`)}
-						budgetData={budgetData}
-						loanData={loanData}
-					/>
+					<EntryDetails budgetData={budgetData} loanData={loanData} />
 				</TabsContent>
 			</Tabs>
 		</div>
@@ -112,26 +100,16 @@ export default async function EditEntryPage({
 }
 
 function EntryDetails({
-	title,
-	description,
 	budgetData,
 	loanData,
 }: {
-	title: string
-	description: string
 	budgetData: BudgetEntryDetails | undefined
 	loanData: LoanEntryDetails | undefined
 }) {
 	return (
-		<Card className='rounded-md shadow-none'>
-			<CardHeader>
-				<CardTitle className='text-xl'>{title}</CardTitle>
-				<CardDescription>{description}</CardDescription>
-			</CardHeader>
-			<CardContent>
-				{budgetData && <BudgetEntryForm budget={budgetData} />}
-				{loanData && <LoanEntryForm loan={loanData} />}
-			</CardContent>
-		</Card>
+		<>
+			{budgetData && <BudgetEntryForm budget={budgetData} />}
+			{loanData && <LoanEntryForm loan={loanData} />}
+		</>
 	)
 }

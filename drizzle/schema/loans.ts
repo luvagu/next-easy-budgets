@@ -23,7 +23,7 @@ export const LoansTable = pgTable(
 		isArchived: boolean('is_archived').notNull().default(false),
 		installmensTotal: real('installmens_total').default(0),
 		dueAmount: real('due_amount').default(0),
-		dueDate: date('due_date', { mode: 'date' }),
+		dueDate: date('due_date', { mode: 'string' }),
 		createdAt,
 		updatedAt,
 	},

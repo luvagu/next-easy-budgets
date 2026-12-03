@@ -29,9 +29,11 @@ const MoveItemsSchema = getMoveItemsSchema({})
 
 export async function createBudget(
 	unsafeData: z.infer<typeof BudgetEntrySchema>,
-): Promise<{ error: boolean; message: string; reason?: string } | undefined> {
+): Promise<
+	| { error: true; message: string; reason?: string }
+	| { error: false; message: string; id: string }
+> {
 	const { userId } = await auth()
-	const locale = await getLocale()
 	const t = await getTranslations('server_messages')
 
 	const { success, data } = BudgetEntrySchema.safeParse(unsafeData)
@@ -59,12 +61,14 @@ export async function createBudget(
 		}
 	}
 
-	if (newBudget != null) {
-		redirect(
-			`/${locale}/dashboard/budget/${newBudget.id}/edit?tab=${TABS.DETAILS}`,
-		)
-	} else {
-		redirect(`/${locale}/dashboard/${TABS.BUDGETS}`)
+	if (newBudget == null) {
+		return { error: true, message: errorMessage }
+	}
+
+	return {
+		error: false,
+		message: t('success_creating_budget'),
+		id: newBudget.id,
 	}
 }
 
