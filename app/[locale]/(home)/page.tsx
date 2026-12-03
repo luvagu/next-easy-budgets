@@ -5,6 +5,7 @@ import { Footer } from './_components/Footer'
 import { Hero } from './_components/Hero'
 import { HowItWorks } from './_components/HowItWorks'
 import { Spotlight } from './_components/Spotlight'
+import { TodosAndInventory } from './_components/TodosAndInventory'
 
 export default function HomePage() {
 	return (
@@ -14,6 +15,7 @@ export default function HomePage() {
 				<Features />
 				<HowItWorks />
 				<Spotlight />
+				<TodosAndInventory />
 				<Faq />
 				<ClosingCta />
 			</main>
