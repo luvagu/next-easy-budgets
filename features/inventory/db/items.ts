@@ -4,7 +4,18 @@ import {
 	SaleLineItemsTable,
 	SalesInvoicesTable,
 } from '@/drizzle/schema'
-import { and, asc, desc, eq, gte, lte, sql, count } from 'drizzle-orm'
+import {
+	and,
+	asc,
+	desc,
+	eq,
+	gte,
+	gt,
+	inArray,
+	lte,
+	sql,
+	count,
+} from 'drizzle-orm'
 import { cacheTag } from 'next/dist/server/use-cache/cache-tag'
 import {
 	getInventoryGlobalTag,
@@ -13,6 +24,11 @@ import {
 	revalidateInventoryCache,
 } from './cache'
 import { getPgErrorCode, PG_UNDEFINED_FUNCTION } from '../lib/pgError'
+import {
+	LOW_STOCK_THRESHOLD,
+	type StockCounts,
+	type StockFilter,
+} from '../lib/stock'
 
 // ─── CRUD ────────────────────────────────────────────────────────
 
@@ -89,6 +105,68 @@ export async function deleteItem({
 	return isDeleted
 }
 
+/**
+ * Deletes several items. Items with recorded sales are kept (they would break
+ * the history); the result says which ones were skipped.
+ */
+export async function deleteItems({
+	ids,
+	userId,
+}: {
+	ids: string[]
+	userId: string
+}) {
+	if (ids.length === 0) return { deleted: 0, skipped: 0 }
+
+	const sold = await db
+		.selectDistinct({ itemId: SaleLineItemsTable.itemId })
+		.from(SaleLineItemsTable)
+		.where(inArray(SaleLineItemsTable.itemId, ids))
+	const soldIds = new Set(sold.map(row => row.itemId))
+	const deletable = ids.filter(id => !soldIds.has(id))
+
+	if (deletable.length > 0) {
+		await db
+			.delete(InventoryItemsTable)
+			.where(
+				and(
+					inArray(InventoryItemsTable.id, deletable),
+					eq(InventoryItemsTable.clerkUserId, userId),
+				),
+			)
+		revalidateInventoryCache({ id: deletable[0], userId })
+	}
+
+	return { deleted: deletable.length, skipped: ids.length - deletable.length }
+}
+
+/** Moves several items to a category (both must belong to the user). */
+export async function moveItemsToCategory({
+	ids,
+	categoryId,
+	userId,
+}: {
+	ids: string[]
+	categoryId: string
+	userId: string
+}) {
+	if (ids.length === 0) return 0
+
+	const { rowCount } = await db
+		.update(InventoryItemsTable)
+		.set({ categoryId })
+		.where(
+			and(
+				inArray(InventoryItemsTable.id, ids),
+				eq(InventoryItemsTable.clerkUserId, userId),
+			),
+		)
+
+	revalidateInventoryCache({ id: ids[0], userId })
+
+	return rowCount ?? 0
+}
+
 // ─── QUERIES ─────────────────────────────────────────────────────
 
 export async function getItemById({
@@ -119,6 +197,8 @@ export async function getItemsByUser(
 		categoryId,
 		brand,
 		search,
+		stock,
+		ids,
 		sortBy,
 		sortDir = 'asc',
 	}: {
@@ -127,6 +207,10 @@ export async function getItemsByUser(
 		categoryId?: string
 		brand?: string
 		search?: string
+		/** Only low (1..threshold) or out-of-stock (0) items. */
+		stock?: StockFilter
+		/** Only these items (the sale basket). */
+		ids?: string[]
 		sortBy?: ItemSortKey
 		sortDir?: 'asc' | 'desc'
 	} = {},
@@ -137,8 +221,25 @@ export async function getItemsByUser(
 
 	const term = search?.trim() ?? ''
 
-	const buildConditions = (useUnaccent: boolean) => {
+	// `withStock` is false for the tab counts, which ignore the stock filter
+	const buildConditions = (useUnaccent: boolean, withStock = true) => {
 		const conditions = [eq(InventoryItemsTable.clerkUserId, userId)]
+
+		if (ids) {
+			// An empty list matches nothing (inArray with [] is invalid SQL)
+			conditions.push(
+				ids.length > 0 ? inArray(InventoryItemsTable.id, ids) : sql`false`,
+			)
+		}
+		if (withStock && stock === 'out') {
+			conditions.push(eq(InventoryItemsTable.stockQty, 0))
+		}
+		if (withStock && stock === 'low') {
+			conditions.push(
+				gt(InventoryItemsTable.stockQty, 0),
+				lte(InventoryItemsTable.stockQty, LOW_STOCK_THRESHOLD),
+			)
+		}
 
 		if (categoryId) {
 			conditions.push(eq(InventoryItemsTable.categoryId, categoryId))
@@ -177,7 +278,7 @@ export async function getItemsByUser(
 
 	const run = async (useUnaccent: boolean) => {
 		const where = buildConditions(useUnaccent)
-		const [items, countResult] = await Promise.all([
+		const [items, countResult, stockRows] = await Promise.all([
 			db.query.InventoryItemsTable.findMany({
 				where,
 				with: { category: true },
@@ -186,9 +287,24 @@ export async function getItemsByUser(
 				offset,
 			}),
 			db.select({ count: count() }).from(InventoryItemsTable).where(where),
+			// One query for the tab counts (same filters, minus the stock one)
+			db
+				.select({
+					all: count(),
+					low: sql<number>`count(*) filter (where ${InventoryItemsTable.stockQty} > 0 and ${InventoryItemsTable.stockQty} <= ${LOW_STOCK_THRESHOLD})`,
+					out: sql<number>`count(*) filter (where ${InventoryItemsTable.stockQty} = 0)`,
+				})
+				.from(InventoryItemsTable)
+				.where(buildConditions(useUnaccent, false)),
 		])
 
-		return { items, totalCount: countResult[0].count }
+		const stockCounts: StockCounts = {
+			all: stockRows[0].all,
+			low: Number(stockRows[0].low),
+			out: Number(stockRows[0].out),
+		}
+
+		return { items, totalCount: countResult[0].count, stockCounts }
 	}
 
 	// Errors are not swallowed: the caller shows an error state with a retry
@@ -450,6 +566,16 @@ export async function getTotalInventoryValue(userId: string) {
 	return Number(result.total)
 }
 
+/**
+ * Profit of a sale line after refunds: profit per unit × units not refunded.
+ * Shared by the monthly total and the top items so both agree (and both skip
+ * cancelled invoices).
+ */
+const netLineProfit = sql`(
+	(${SaleLineItemsTable.lineProfitUsd} / NULLIF(${SaleLineItemsTable.qty}, 0))
+	* (${SaleLineItemsTable.qty} - ${SaleLineItemsTable.refundedQty})
+)`
+
 export async function getGrossProfitMTD(userId: string) {
 	'use cache'
 
@@ -461,10 +587,7 @@ export async function getGrossProfitMTD(userId: string) {
 	// Profit per line = profit_per_unit × (qty - refundedQty), excludes cancelled invoices
 	const [result] = await db
 		.select({
-			total: sql<number>`COALESCE(SUM(
-				(${SaleLineItemsTable.lineProfitUsd} / NULLIF(${SaleLineItemsTable.qty}, 0))
-				* (${SaleLineItemsTable.qty} - ${SaleLineItemsTable.refundedQty})
-			), 0)`,
+			total: sql<number>`COALESCE(SUM(${netLineProfit}), 0)`,
 		})
 		.from(SaleLineItemsTable)
 		.innerJoin(
@@ -533,7 +656,8 @@ export async function getLowStockCount(userId: string) {
 		.where(
 			and(
 				eq(InventoryItemsTable.clerkUserId, userId),
-				lte(InventoryItemsTable.stockQty, 5),
+				gt(InventoryItemsTable.stockQty, 0),
+				lte(InventoryItemsTable.stockQty, LOW_STOCK_THRESHOLD),
 			),
 		)
 
@@ -552,8 +676,8 @@ export async function getTopPerformingItems(
 		.select({
 			itemId: SaleLineItemsTable.itemId,
 			itemName: InventoryItemsTable.name,
-			totalProfit: sql<number>`COALESCE(SUM(${SaleLineItemsTable.lineProfitUsd}), 0)`,
-			totalSold: sql<number>`COALESCE(SUM(${SaleLineItemsTable.qty}), 0)`,
+			totalProfit: sql<number>`COALESCE(SUM(${netLineProfit}), 0)`,
+			totalSold: sql<number>`COALESCE(SUM(${SaleLineItemsTable.qty} - ${SaleLineItemsTable.refundedQty}), 0)`,
 		})
 		.from(SaleLineItemsTable)
 		.innerJoin(
@@ -564,9 +688,14 @@ export async function getTopPerformingItems(
 			InventoryItemsTable,
 			eq(SaleLineItemsTable.itemId, InventoryItemsTable.id),
 		)
-		.where(eq(SalesInvoicesTable.clerkUserId, userId))
+		.where(
+			and(
+				eq(SalesInvoicesTable.clerkUserId, userId),
+				sql`${SalesInvoicesTable.status} != 'cancelled'`,
+			),
+		)
 		.groupBy(SaleLineItemsTable.itemId, InventoryItemsTable.name)
-		.orderBy(desc(sql`SUM(${SaleLineItemsTable.lineProfitUsd})`))
+		.orderBy(desc(sql`SUM(${netLineProfit})`))
 		.limit(limit)
 
 	return rows.map(r => ({

@@ -3,6 +3,7 @@
 import { ColumnDef } from '@tanstack/react-table'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -18,7 +19,7 @@ import {
 	ShoppingCartIcon,
 	TrashIcon,
 } from 'lucide-react'
-import { cn, formatUsd } from '@/lib/utils'
+import { cn } from '@/lib/utils'
 import type { InventoryItemWithCategory } from '../../types/inventory'
 import type { InventoryTableFeatures } from './tableFeatures'
 
@@ -27,7 +28,13 @@ type ColumnsConfig = {
 	onAddStock: (item: InventoryItemWithCategory) => void
 	onDelete: (item: InventoryItemWithCategory) => void
 	onAddToCart: (item: InventoryItemWithCategory) => void
-	cartItems: InventoryItemWithCategory[]
+	cartIds: Set<string>
+	selectedIds: Set<string>
+	onToggleSelect: (id: string, selected: boolean) => void
+	/** Header checkbox: every row of the page selected / some selected. */
+	pageSelection: 'all' | 'some' | 'none'
+	onTogglePage: (selected: boolean) => void
+	formatMoney: (value: number) => string
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
 	t: (key: any, values?: any) => string
 }
@@ -35,17 +42,59 @@ type ColumnsConfig = {
 export function getColumns(
 	config: ColumnsConfig,
 ): ColumnDef<InventoryTableFeatures, InventoryItemWithCategory>[] {
-	const { onEdit, onAddStock, onDelete, onAddToCart, cartItems, t } = config
+	const {
+		onEdit,
+		onAddStock,
+		onDelete,
+		onAddToCart,
+		cartIds,
+		selectedIds,
+		onToggleSelect,
+		pageSelection,
+		onTogglePage,
+		formatMoney,
+		t,
+	} = config
 
 	return [
+		// ─── Row selection (bulk actions) ───────────────────
+		{
+			id: 'select',
+			enableHiding: false,
+			size: 36,
+			header: () => (
+				<Checkbox
+					checked={
+						pageSelection === 'all'
+							? true
+							: pageSelection === 'some'
+								? 'indeterminate'
+								: false
+					}
+					onCheckedChange={checked => onTogglePage(checked === true)}
+					aria-label={t('label_select_all_page')}
+				/>
+			),
+			cell: ({ row }) => (
+				<Checkbox
+					checked={selectedIds.has(row.original.id)}
+					onCheckedChange={checked =>
+						onToggleSelect(row.original.id, checked === true)
+					}
+					aria-label={t('label_select_row', { name: row.original.name })}
+				/>
+			),
+		},
+
 		// ─── Add to Cart (pinned first so it's always visible on mobile) ─────
 		{
 			id: 'cart',
 			enableHiding: false,
 			size: 40,
+			header: () => <span className='sr-only'>{t('label_add_to_cart')}</span>,
 			cell: ({ row }) => {
 				const item = row.original
-				const isInCart = cartItems.some(i => i.id === item.id)
+				const isInCart = cartIds.has(item.id)
 				const outOfStock = item.stockQty <= 0
 				return (
 					<Button
@@ -53,15 +102,13 @@ export function getColumns(
 						size='icon-sm'
 						disabled={outOfStock}
 						onClick={() => onAddToCart(item)}
+						aria-pressed={outOfStock ? undefined : isInCart}
+						// A toggle keeps one name; `aria-pressed` carries the state
 						aria-label={
-							outOfStock
-								? t('label_out_of_stock')
-								: isInCart
-									? t('label_remove_from_cart')
-									: t('label_add_to_cart')
+							outOfStock ? t('label_out_of_stock') : t('label_add_to_cart')
 						}
 						className={cn(
-							isInCart && !outOfStock && 'text-green-600 dark:text-green-400',
+							isInCart && !outOfStock && 'text-green-700 dark:text-[#6dd48d]',
 						)}
 					>
 						<ShoppingCartIcon
@@ -83,6 +130,7 @@ export function getColumns(
 					variant='ghost'
 					size='sm'
 					className='-ml-3'
+					aria-label={t('label_sort_column', { column: t('col_item') })}
 					onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
 				>
 					{t('col_item')}
@@ -122,7 +170,7 @@ export function getColumns(
 			header: t('col_cost'),
 			cell: ({ row }) => (
 				<span className='tabular-nums'>
-					{formatUsd(row.getValue('baseCostUsd'))}
+					{formatMoney(row.getValue('baseCostUsd'))}
 				</span>
 			),
 		},
@@ -135,6 +183,7 @@ export function getColumns(
 					variant='ghost'
 					size='sm'
 					className='-ml-3'
+					aria-label={t('label_sort_column', { column: t('col_stock') })}
 					onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
 				>
 					{t('col_stock')}
@@ -167,6 +216,9 @@ export function getColumns(
 					variant='ghost'
 					size='sm'
 					className='-ml-3'
+					aria-label={t('label_sort_column', {
+						column: t('col_price', { currency: 'USD' }),
+					})}
 					onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
 				>
 					{t('col_price', { currency: 'USD' })}
@@ -175,7 +227,7 @@ export function getColumns(
 			),
 			cell: ({ row }) => (
 				<span className='tabular-nums font-medium'>
-					{formatUsd(row.original.baseSalePriceUsd)}
+					{formatMoney(row.original.baseSalePriceUsd)}
 				</span>
 			),
 		},
@@ -198,14 +250,18 @@ export function getColumns(
 		{
 			id: 'actions',
 			enableHiding: false,
+			header: () => <span className='sr-only'>{t('label_actions')}</span>,
 			cell: ({ row }) => {
 				const item = row.original
 				return (
 					<DropdownMenu>
 						<DropdownMenuTrigger asChild>
-							<Button variant='ghost' size='icon-sm'>
-								<MoreHorizontalIcon className='size-4' />
-								<span className='sr-only'>Open menu</span>
+							<Button
+								variant='ghost'
+								size='icon-sm'
+								aria-label={t('label_open_menu', { name: item.name })}
+							>
+								<MoreHorizontalIcon className='size-4' aria-hidden />
 							</Button>
 						</DropdownMenuTrigger>
 						<DropdownMenuContent align='end'>

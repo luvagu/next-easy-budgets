@@ -7,12 +7,12 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { format } from 'date-fns'
 import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogHeader,
-	DialogTitle,
-} from '@/components/ui/dialog'
+	Sheet,
+	SheetContent,
+	SheetDescription,
+	SheetHeader,
+	SheetTitle,
+} from '@/components/ui/sheet'
 import {
 	Form,
 	FormControl,
@@ -36,6 +36,8 @@ import { Switch } from '@/components/ui/switch'
 import { CalendarIcon, MinusIcon, PlusIcon, TrashIcon } from 'lucide-react'
 import { NumericInput } from '@/components/ui/numeric-input'
 import { cn } from '@/lib/utils'
+import { useIsMobile } from '@/hooks/use-mobile'
+import { useUsd } from '../lib/useUsd'
 import { toast } from 'sonner'
 import { getSaleInvoiceSchema } from '../schemas/inventory'
 import { registerSale } from '../actions/invoices'
@@ -43,7 +45,7 @@ import type { InventoryItemWithCategory } from '../types/inventory'
 
 type SaleFormValues = z.infer<ReturnType<typeof getSaleInvoiceSchema>>
 
-interface RegisterSaleDialogProps {
+interface SalePanelProps {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	selectedItems: InventoryItemWithCategory[]
@@ -52,23 +54,22 @@ interface RegisterSaleDialogProps {
 	onClearCart?: () => void
 }
 
-function formatUsd(value: number) {
-	return new Intl.NumberFormat('en-US', {
-		style: 'currency',
-		currency: 'USD',
-		minimumFractionDigits: 2,
-	}).format(value)
-}
-
-export function RegisterSaleDialog({
+/**
+ * The sale basket as a side panel (a bottom sheet on phones). Quantities are
+ * capped at the current stock, and the prices and stock shown are the ones the
+ * server just returned, not a copy saved when the item was added.
+ */
+export function SalePanel({
 	open,
 	onOpenChange,
 	selectedItems,
 	onSuccess,
 	onItemRemoved,
 	onClearCart,
-}: RegisterSaleDialogProps) {
+}: SalePanelProps) {
 	const t = useTranslations('inventory')
+	const formatUsd = useUsd()
+	const isMobile = useIsMobile()
 	const tForms = useTranslations('forms')
 	const SaleSchema = getSaleInvoiceSchema(
 		tForms('required'),
@@ -108,6 +109,8 @@ export function RegisterSaleDialog({
 				paymentDueDate: tomorrow(),
 				items: selectedItems.map(item => ({
 					itemId: item.id,
+					// An item that ran out since it was added stays at 1 (the
+					// panel then blocks the sale and says why)
 					qty: 1,
 				})),
 			})
@@ -211,15 +214,23 @@ export function RegisterSaleDialog({
 		})
 	}
 
+	const hasUnavailable = selectedItems.some(item => item.stockQty <= 0)
+
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className='flex flex-col sm:max-w-xl max-h-[90dvh] overflow-hidden gap-0 p-0'>
-				<DialogHeader className='px-4 sm:px-6 pt-5 pb-4 shrink-0'>
-					<DialogTitle>{t('dialog_sale_title')}</DialogTitle>
-					<DialogDescription>
+		<Sheet open={open} onOpenChange={onOpenChange}>
+			<SheetContent
+				side={isMobile ? 'bottom' : 'right'}
+				className={cn(
+					'flex flex-col gap-0 overflow-hidden p-0 sm:max-w-md',
+					isMobile && 'max-h-[92dvh] rounded-t-xl',
+				)}
+			>
+				<SheetHeader className='shrink-0 px-4 pt-5 pb-4 sm:px-6'>
+					<SheetTitle>{t('dialog_sale_title')}</SheetTitle>
+					<SheetDescription>
 						{t('dialog_sale_desc', { count: String(selectedItems.length) })}
-					</DialogDescription>
-				</DialogHeader>
+					</SheetDescription>
+				</SheetHeader>
 
 				<Form {...form}>
 					<form
@@ -276,15 +287,34 @@ export function RegisterSaleDialog({
 														type='button'
 														variant='ghost'
 														size='icon-sm'
+														aria-label={t('label_remove_item', {
+															name: item.name,
+														})}
 														onClick={() => {
 															onItemRemoved?.(field.itemId)
 															remove(index)
 														}}
 													>
-														<TrashIcon className='size-3.5 text-destructive' />
+														<TrashIcon
+															className='size-3.5 text-destructive'
+															aria-hidden
+														/>
 													</Button>
 												</div>
 											</div>
+
+											{item.stockQty <= 0 ? (
+												<p
+													role='alert'
+													className='text-xs font-medium text-destructive'
+												>
+													{t('label_out_of_stock')}
+												</p>
+											) : qty >= item.stockQty ? (
+												<p className='text-xs text-amber-700 dark:text-[#ebbd57]'>
+													{t('label_stock_limit', { count: item.stockQty })}
+												</p>
+											) : null}
 
 											{/* Row 2: price/stock meta · stepper */}
 											<div className='flex items-center justify-between gap-2'>
@@ -297,7 +327,7 @@ export function RegisterSaleDialog({
 													{detail.isCombo && (
 														<Badge
 															variant='secondary'
-															className='text-[10px] px-1 py-0 shrink-0'
+															className='px-1 py-0 text-xs shrink-0'
 														>
 															COMBO
 														</Badge>
@@ -308,6 +338,10 @@ export function RegisterSaleDialog({
 														type='button'
 														variant='outline'
 														size='icon-sm'
+														aria-label={t('label_decrease_qty', {
+															name: item.name,
+														})}
+														disabled={qty <= 1}
 														onClick={() => {
 															const current = watchItems[index]?.qty ?? 1
 															if (current > 1) {
@@ -318,11 +352,12 @@ export function RegisterSaleDialog({
 															}
 														}}
 													>
-														<MinusIcon className='size-3' />
+														<MinusIcon className='size-3' aria-hidden />
 													</Button>
 													<NumericInput
 														integer
 														value={qty}
+														aria-label={t('label_qty_of', { name: item.name })}
 														className='w-12 text-center h-8 text-sm'
 														onChange={v => {
 															update(index, {
@@ -338,6 +373,10 @@ export function RegisterSaleDialog({
 														type='button'
 														variant='outline'
 														size='icon-sm'
+														aria-label={t('label_increase_qty', {
+															name: item.name,
+														})}
+														disabled={qty >= item.stockQty}
 														onClick={() => {
 															const current = watchItems[index]?.qty ?? 1
 															if (current < item.stockQty) {
@@ -348,7 +387,7 @@ export function RegisterSaleDialog({
 															}
 														}}
 													>
-														<PlusIcon className='size-3' />
+														<PlusIcon className='size-3' aria-hidden />
 													</Button>
 												</div>
 											</div>
@@ -529,7 +568,7 @@ export function RegisterSaleDialog({
 									</div>
 								)}
 								{discountAmount > 0 && (
-									<div className='flex justify-between text-green-600 dark:text-green-400'>
+									<div className='flex justify-between text-green-700 dark:text-[#6dd48d]'>
 										<span>
 											{t('label_discount')}
 											{watchDiscountType === 'pct' &&
@@ -548,7 +587,7 @@ export function RegisterSaleDialog({
 						</div>
 
 						{/* Sticky footer */}
-						<div className='px-4 py-3 border-t shrink-0'>
+						<div className='shrink-0 border-t px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]'>
 							<div className='flex gap-2 justify-between'>
 								<Button
 									type='button'
@@ -571,7 +610,9 @@ export function RegisterSaleDialog({
 									<Button
 										type='submit'
 										className='flex-1 sm:flex-none'
-										disabled={isPending || fields.length === 0}
+										disabled={
+											isPending || fields.length === 0 || hasUnavailable
+										}
 									>
 										{isPending && <Spinner className='size-4' />}
 										{t('label_complete_sale')}
@@ -581,7 +622,7 @@ export function RegisterSaleDialog({
 						</div>
 					</form>
 				</Form>
-			</DialogContent>
-		</Dialog>
+			</SheetContent>
+		</Sheet>
 	)
 }

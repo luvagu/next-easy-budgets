@@ -18,20 +18,13 @@ import { toast } from 'sonner'
 import { getSalesHistory } from '../actions/invoices'
 import { ReturnItemsDialog } from './ReturnItemsDialog'
 import type { InvoiceWithLineItems } from '../types/inventory'
+import { useUsd } from '../lib/useUsd'
 import { INVOICE_NUM_PREFIX } from '../constants/constants'
 
 interface SalesHistoryDialogProps {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	onStockChanged: () => void
-}
-
-function formatUsd(value: number) {
-	return new Intl.NumberFormat('en-US', {
-		style: 'currency',
-		currency: 'USD',
-		minimumFractionDigits: 2,
-	}).format(value)
 }
 
 function StatusBadge({
@@ -74,6 +67,7 @@ export function SalesHistoryDialog({
 	onStockChanged,
 }: SalesHistoryDialogProps) {
 	const t = useTranslations('inventory')
+	const formatUsd = useUsd()
 	const [invoices, setInvoices] = useState<InvoiceWithLineItems[]>([])
 	const [isLoading, startLoading] = useTransition()
 	const [returnInvoice, setReturnInvoice] =

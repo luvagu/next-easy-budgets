@@ -17,20 +17,13 @@ import { Badge } from '@/components/ui/badge'
 import { toast } from 'sonner'
 import { processReturn } from '../actions/invoices'
 import type { InvoiceWithLineItems } from '../types/inventory'
+import { useUsd } from '../lib/useUsd'
 
 interface ReturnItemsDialogProps {
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	invoice: InvoiceWithLineItems
 	onSuccess: () => void
-}
-
-function formatUsd(value: number) {
-	return new Intl.NumberFormat('en-US', {
-		style: 'currency',
-		currency: 'USD',
-		minimumFractionDigits: 2,
-	}).format(value)
 }
 
 export function ReturnItemsDialog({
@@ -40,6 +33,7 @@ export function ReturnItemsDialog({
 	onSuccess,
 }: ReturnItemsDialogProps) {
 	const t = useTranslations('inventory')
+	const formatUsd = useUsd()
 	const [isPending, startTransition] = useTransition()
 
 	// qty to return per line item id — initialise to 0
