@@ -4,7 +4,7 @@ import {
 	SaleLineItemsTable,
 	SalesInvoicesTable,
 } from '@/drizzle/schema'
-import { and, desc, eq, gte, lte, sql, count } from 'drizzle-orm'
+import { and, asc, desc, eq, gte, lte, sql, count } from 'drizzle-orm'
 import { cacheTag } from 'next/dist/server/use-cache/cache-tag'
 import {
 	getInventoryGlobalTag,
@@ -12,6 +12,7 @@ import {
 	getUserInventoryTag,
 	revalidateInventoryCache,
 } from './cache'
+import { getPgErrorCode, PG_UNDEFINED_FUNCTION } from '../lib/pgError'
 
 // ─── CRUD ────────────────────────────────────────────────────────
 
@@ -108,6 +109,8 @@ export async function getItemById({
 	})
 }
 
+export type ItemSortKey = 'name' | 'stockQty' | 'salePrice'
+
 export async function getItemsByUser(
 	userId: string,
 	{
@@ -116,56 +119,87 @@ export async function getItemsByUser(
 		categoryId,
 		brand,
 		search,
+		sortBy,
+		sortDir = 'asc',
 	}: {
 		limit?: number
 		offset?: number
 		categoryId?: string
 		brand?: string
 		search?: string
+		sortBy?: ItemSortKey
+		sortDir?: 'asc' | 'desc'
 	} = {},
 ) {
 	'use cache'
 
 	cacheTag(getInventoryGlobalTag(), getUserInventoryTag(userId))
 
-	const conditions = [eq(InventoryItemsTable.clerkUserId, userId)]
+	const term = search?.trim() ?? ''
 
-	if (categoryId) {
-		conditions.push(eq(InventoryItemsTable.categoryId, categoryId))
-	}
-	if (brand) {
-		conditions.push(eq(InventoryItemsTable.brand, brand))
-	}
-	if (search && search.trim().length > 0) {
-		// Must enable the Postgres `unaccent` extension manually on DB console
-		// CREATE EXTENSION IF NOT EXISTS unaccent;
-		const term = `%${search.trim()}%`
-		conditions.push(
-			sql`(unaccent(${InventoryItemsTable.name}) ILIKE unaccent(${term}) OR unaccent(COALESCE(${InventoryItemsTable.brand}, '')) ILIKE unaccent(${term}))`,
-		)
+	const buildConditions = (useUnaccent: boolean) => {
+		const conditions = [eq(InventoryItemsTable.clerkUserId, userId)]
+
+		if (categoryId) {
+			conditions.push(eq(InventoryItemsTable.categoryId, categoryId))
+		}
+		if (brand) {
+			conditions.push(eq(InventoryItemsTable.brand, brand))
+		}
+		if (term.length > 0) {
+			const pattern = `%${term}%`
+			// `unaccent` ignores accents ("cafe" finds "café"). It needs the
+			// extension (CREATE EXTENSION IF NOT EXISTS unaccent); without it
+			// the search still works, just accent-sensitive.
+			conditions.push(
+				useUnaccent
+					? sql`(unaccent(${InventoryItemsTable.name}) ILIKE unaccent(${pattern}) OR unaccent(COALESCE(${InventoryItemsTable.brand}, '')) ILIKE unaccent(${pattern}))`
+					: sql`(${InventoryItemsTable.name} ILIKE ${pattern} OR COALESCE(${InventoryItemsTable.brand}, '') ILIKE ${pattern})`,
+			)
+		}
+
+		return and(...conditions)
 	}
 
-	try {
+	// The primary sort first, then newest, then id, so pages never overlap
+	const direction = sortDir === 'desc' ? desc : asc
+	const orderBy = [
+		...(sortBy === 'name'
+			? [direction(sql`lower(${InventoryItemsTable.name})`)]
+			: sortBy === 'stockQty'
+				? [direction(InventoryItemsTable.stockQty)]
+				: sortBy === 'salePrice'
+					? [direction(InventoryItemsTable.baseSalePriceUsd)]
+					: []),
+		desc(InventoryItemsTable.createdAt),
+		asc(InventoryItemsTable.id),
+	]
+
+	const run = async (useUnaccent: boolean) => {
+		const where = buildConditions(useUnaccent)
 		const [items, countResult] = await Promise.all([
 			db.query.InventoryItemsTable.findMany({
-				where: and(...conditions),
+				where,
 				with: { category: true },
-				orderBy: ({ createdAt }, { desc }) => desc(createdAt),
+				orderBy,
 				limit,
 				offset,
 			}),
-			db
-				.select({ count: count() })
-				.from(InventoryItemsTable)
-				.where(and(...conditions)),
+			db.select({ count: count() }).from(InventoryItemsTable).where(where),
 		])
 
 		return { items, totalCount: countResult[0].count }
-	} catch (error) {
-		// eslint-disable-next-line no-console
-		console.error('@@ getItemsByUser error:', error)
+	}
 
-		return { items: [], totalCount: 0 }
+	// Errors are not swallowed: the caller shows an error state with a retry
+	// instead of an empty list that looks like "no items".
+	try {
+		return await run(true)
+	} catch (error) {
+		if (term.length > 0 && getPgErrorCode(error) === PG_UNDEFINED_FUNCTION) {
+			return await run(false)
+		}
+		throw error
 	}
 }
 
@@ -299,29 +333,22 @@ export async function addStock({
 	addedQty: number
 	newCostPerUnit: number
 }) {
-	const item = await db.query.InventoryItemsTable.findFirst({
-		where: (fields, { and, eq }) =>
-			and(eq(fields.id, id), eq(fields.clerkUserId, userId)),
-	})
+	// One UPDATE computes the new quantity, average cost and sale price from the
+	// row as it is when the statement runs. (Read, compute in JavaScript, write
+	// back would lose one of two additions made at the same time.) Every
+	// expression in SET sees the old row, so the new quantity and cost are
+	// spelled out again inside the sale price.
+	const newQty = sql`(${InventoryItemsTable.stockQty} + ${addedQty}::int)`
+	const newCost = sql`(CASE WHEN ${newQty} > 0
+		THEN round((((${InventoryItemsTable.baseCostUsd} * ${InventoryItemsTable.stockQty}) + (${newCostPerUnit}::double precision * ${addedQty}::int)) / ${newQty})::numeric, 4)
+		ELSE ${newCostPerUnit}::numeric END)`
 
-	if (!item) throw new Error('Item not found')
-
-	const totalOldValue = item.baseCostUsd * item.stockQty
-	const totalNewValue = newCostPerUnit * addedQty
-	const newTotalQty = item.stockQty + addedQty
-	const newBaseCostUsd =
-		newTotalQty > 0
-			? (totalOldValue + totalNewValue) / newTotalQty
-			: newCostPerUnit
-
-	const newBaseSalePriceUsd = newBaseCostUsd * (1 + item.profitMarginPct / 100)
-
-	await db
+	const updated = await db
 		.update(InventoryItemsTable)
 		.set({
-			baseCostUsd: newBaseCostUsd,
-			baseSalePriceUsd: newBaseSalePriceUsd,
-			stockQty: newTotalQty,
+			stockQty: sql`${newQty}`,
+			baseCostUsd: sql`${newCost}::real`,
+			baseSalePriceUsd: sql`round((${newCost} * (1 + ${InventoryItemsTable.profitMarginPct} / 100))::numeric, 2)::real`,
 		})
 		.where(
 			and(
@@ -329,6 +356,9 @@ export async function addStock({
 				eq(InventoryItemsTable.clerkUserId, userId),
 			),
 		)
+		.returning({ id: InventoryItemsTable.id })
+
+	if (updated.length === 0) throw new Error('Item not found')
 
 	revalidateInventoryCache({ id, userId })
 }

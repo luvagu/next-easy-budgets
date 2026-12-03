@@ -19,6 +19,9 @@ import { createLoan, deleteLoan, updateLoan } from '@/features/loans/db/loans'
 import { INVOICE_NUM_PREFIX } from '../constants/constants'
 import { capitalizeCustomerName } from '@/lib/utils'
 import { toDateString } from '@/lib/dates'
+import { randomUUID } from 'node:crypto'
+import { roundCents } from '../lib/money'
+import { getPgErrorCode, PG_DIVISION_BY_ZERO } from '../lib/pgError'
 
 type SaleLineItemInput = {
 	itemId: string
@@ -46,7 +49,14 @@ export async function registerSale({
 	paymentDueDate,
 	items,
 }: RegisterSaleInput) {
-	// 1. Fetch all selected items upfront (SELECT — outside batch)
+	// 0. One line per item (the same item sent twice is summed)
+	const wanted = new Map<string, number>()
+	for (const li of items) {
+		wanted.set(li.itemId, (wanted.get(li.itemId) ?? 0) + li.qty)
+	}
+	const lines = [...wanted].map(([itemId, qty]) => ({ itemId, qty }))
+
+	// 1. Fetch all selected items upfront (SELECT, outside the batch)
 	const dbItems = await db
 		.select()
 		.from(InventoryItemsTable)
@@ -55,21 +65,22 @@ export async function registerSale({
 				eq(InventoryItemsTable.clerkUserId, userId),
 				inArray(
 					InventoryItemsTable.id,
-					items.map(i => i.itemId),
+					lines.map(i => i.itemId),
 				),
 			),
 		)
 
-	// 2. Validate stock availability
-	for (const lineItem of items) {
+	// 2. Early, friendly stock check. The real guard is in the batch below,
+	//    because the stock can change between this read and the write.
+	for (const lineItem of lines) {
 		const dbItem = dbItems.find(i => i.id === lineItem.itemId)
 		if (!dbItem) throw new Error(`Item ${lineItem.itemId} not found`)
 		if (dbItem.stockQty < lineItem.qty)
 			throw new Error(`Insufficient stock for ${dbItem.name}`)
 	}
 
-	// 3. Calculate line totals with combo price evaluation
-	const lineItemsData = items.map(li => {
+	// 3. Calculate line totals with combo price evaluation (whole cents)
+	const lineItemsData = lines.map(li => {
 		const dbItem = dbItems.find(i => i.id === li.itemId)!
 
 		const effectiveSalePrice =
@@ -79,41 +90,65 @@ export async function registerSale({
 				? dbItem.comboPriceUsd
 				: dbItem.baseSalePriceUsd
 
-		const lineTotalUsd = effectiveSalePrice * li.qty
-		const lineProfitUsd = (effectiveSalePrice - dbItem.baseCostUsd) * li.qty
-
 		return {
 			itemId: li.itemId,
 			qty: li.qty,
 			snapshotUnitCostUsd: dbItem.baseCostUsd,
 			snapshotSalePriceUsd: effectiveSalePrice,
-			lineTotalUsd,
-			lineProfitUsd,
+			lineTotalUsd: roundCents(effectiveSalePrice * li.qty),
+			lineProfitUsd: roundCents(
+				(effectiveSalePrice - dbItem.baseCostUsd) * li.qty,
+			),
 		}
 	})
 
-	const subtotalUsd = lineItemsData.reduce(
-		(sum, li) => sum + li.lineTotalUsd,
-		0,
+	const subtotalUsd = roundCents(
+		lineItemsData.reduce((sum, li) => sum + li.lineTotalUsd, 0),
 	)
 
 	// 4. Apply discount
-	const discountAmountUsd =
+	const discountAmountUsd = roundCents(
 		discountValue <= 0
 			? 0
 			: discountType === 'pct'
 				? subtotalUsd * (discountValue / 100)
-				: discountValue
-
-	const totalAmountUsd = Math.max(
-		0,
-		subtotalUsd + deliveryChargeUsd - discountAmountUsd,
+				: discountValue,
 	)
 
-	// 5. Insert invoice first — we need invoiceNumber before creating the loan
-	const [invoice] = await db
+	const totalAmountUsd = roundCents(
+		Math.max(0, subtotalUsd + deliveryChargeUsd - discountAmountUsd),
+	)
+
+	// 5. One atomic batch: reserve the stock, insert the invoice, insert the
+	//    lines. The reserve statement updates each row only while it still has
+	//    enough stock, and fails the whole batch (division by zero) if any row
+	//    could not be updated, so a sale can never oversell or leave an invoice
+	//    without lines. (A failed batch can still skip an invoice number.)
+	const invoiceId = randomUUID()
+
+	const reserveStock = db.execute(sql`
+		WITH req(item_id, qty) AS (
+			VALUES ${sql.join(
+				lines.map(l => sql`(${l.itemId}::uuid, ${l.qty}::int)`),
+				sql`, `,
+			)}
+		),
+		upd AS (
+			UPDATE inventory_items AS i
+			SET stock_qty = i.stock_qty - req.qty, updated_at = now()
+			FROM req
+			WHERE i.id = req.item_id
+				AND i.clerk_user_id = ${userId}
+				AND i.stock_qty >= req.qty
+			RETURNING i.id
+		)
+		SELECT 1 / CASE WHEN (SELECT count(*) FROM upd) = ${lines.length}::bigint THEN 1 ELSE 0 END AS ok
+	`)
+
+	const insertInvoice = db
 		.insert(SalesInvoicesTable)
 		.values({
+			id: invoiceId,
 			clerkUserId: userId,
 			customerName: capitalizeCustomerName(customerName),
 			subtotalUsd,
@@ -122,62 +157,86 @@ export async function registerSale({
 			discountAmountUsd,
 			totalAmountUsd,
 		})
-		.returning({
-			id: SalesInvoicesTable.id,
-			invoiceNumber: SalesInvoicesTable.invoiceNumber,
-		})
+		.returning({ invoiceNumber: SalesInvoicesTable.invoiceNumber })
+
+	const insertLines = db
+		.insert(SaleLineItemsTable)
+		.values(lineItemsData.map(li => ({ ...li, invoiceId })))
+
+	let invoiceNumber: number
+	try {
+		const [, [invoice]] = await db.batch([
+			reserveStock,
+			insertInvoice,
+			insertLines,
+		])
+		invoiceNumber = invoice.invoiceNumber
+	} catch (error) {
+		if (getPgErrorCode(error) === PG_DIVISION_BY_ZERO) {
+			// Someone else sold the stock first: say which items are short
+			const fresh = await db
+				.select()
+				.from(InventoryItemsTable)
+				.where(
+					and(
+						eq(InventoryItemsTable.clerkUserId, userId),
+						inArray(
+							InventoryItemsTable.id,
+							lines.map(l => l.itemId),
+						),
+					),
+				)
+			const short = lines
+				.filter(
+					l => (fresh.find(i => i.id === l.itemId)?.stockQty ?? 0) < l.qty,
+				)
+				.map(l => fresh.find(i => i.id === l.itemId)?.name ?? l.itemId)
+			throw new Error(
+				`Insufficient stock for ${short.length > 0 ? short.join(', ') : 'an item'}`,
+			)
+		}
+		throw error
+	}
 
 	// 6. Optionally create a Loan entry (deferred payment) using the invoice number
 	let loanId: string | null = null
 	if (isCreditSale) {
-		const newLoan = await createLoan({
-			clerkUserId: userId,
-			name: `${INVOICE_NUM_PREFIX}${invoice.invoiceNumber}: ${capitalizeCustomerName(customerName)}`,
-			totalDebt: totalAmountUsd,
-			bgColor: 'emerald',
-			isAgainst: false,
-			dueDate: toDateString(paymentDueDate),
-		})
+		try {
+			const newLoan = await createLoan({
+				clerkUserId: userId,
+				name: `${INVOICE_NUM_PREFIX}${invoiceNumber}: ${capitalizeCustomerName(customerName)}`,
+				totalDebt: totalAmountUsd,
+				bgColor: 'emerald',
+				isAgainst: false,
+				dueDate: toDateString(paymentDueDate),
+			})
 
-		loanId = newLoan.id
+			loanId = newLoan.id
 
-		// Link the loan back to the invoice
-		await db
-			.update(SalesInvoicesTable)
-			.set({ loanId })
-			.where(eq(SalesInvoicesTable.id, invoice.id))
+			// Link the loan back to the invoice
+			await db
+				.update(SalesInvoicesTable)
+				.set({ loanId })
+				.where(eq(SalesInvoicesTable.id, invoiceId))
+		} catch (error) {
+			// The sale is committed but its loan is not: undo the sale (stock
+			// comes back, the invoice is marked cancelled) and report the error
+			await cancelSale({ invoiceId, userId }).catch(() => undefined)
+			if (loanId) {
+				await deleteLoan({ id: loanId, userId }).catch(() => undefined)
+			}
+			throw error
+		}
 	}
 
-	// 7. Batch: insert all line items + decrement all stock in one round-trip
-	const lineItemInsert = db.insert(SaleLineItemsTable).values(
-		lineItemsData.map(li => ({
-			...li,
-			invoiceId: invoice.id,
-		})),
-	)
-
-	const stockUpdates = items.map(li =>
-		db
-			.update(InventoryItemsTable)
-			.set({
-				stockQty: sql`${InventoryItemsTable.stockQty} - ${li.qty}`,
-			})
-			.where(eq(InventoryItemsTable.id, li.itemId)),
-	)
-
-	await db.batch([lineItemInsert, ...stockUpdates] as [
-		typeof lineItemInsert,
-		...typeof stockUpdates,
-	])
-
-	// 8. Revalidate caches
+	// 7. Revalidate caches
 	revalidateInventoryCache({ userId })
-	revalidateInvoicesCache({ id: invoice.id, userId })
+	revalidateInvoicesCache({ id: invoiceId, userId })
 	if (loanId) {
 		revalidateLoansCache({ id: loanId, userId })
 	}
 
-	return { invoiceId: invoice.id, loanId }
+	return { invoiceId, loanId }
 }
 
 export async function cancelSale({

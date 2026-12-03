@@ -1,8 +1,14 @@
 'use server'
 
 import { auth } from '@clerk/nextjs/server'
-import { getItemsByUser, getDistinctBrands } from '../db/items'
+import {
+	getItemsByUser,
+	getDistinctBrands,
+	type ItemSortKey,
+} from '../db/items'
 import { getCategoriesByUser } from '../db/categories'
+
+const SORT_KEYS: readonly ItemSortKey[] = ['name', 'stockQty', 'salePrice']
 
 export async function fetchInventoryData(filters?: {
 	categoryId?: string
@@ -10,21 +16,34 @@ export async function fetchInventoryData(filters?: {
 	search?: string
 	limit?: number
 	offset?: number
+	sortBy?: string
+	sortDir?: 'asc' | 'desc'
 }) {
 	const { userId } = await auth()
-	if (userId == null) return null
+	if (userId == null) return { ok: false as const }
 
-	const [{ items, totalCount }, categories, brands] = await Promise.all([
-		getItemsByUser(userId, {
-			categoryId: filters?.categoryId,
-			brand: filters?.brand,
-			search: filters?.search,
-			limit: filters?.limit,
-			offset: filters?.offset,
-		}),
-		getCategoriesByUser(userId),
-		getDistinctBrands(userId),
-	])
+	const sortBy = SORT_KEYS.find(key => key === filters?.sortBy)
 
-	return { items, categories, brands, totalCount }
+	try {
+		const [{ items, totalCount }, categories, brands] = await Promise.all([
+			getItemsByUser(userId, {
+				categoryId: filters?.categoryId,
+				brand: filters?.brand,
+				search: filters?.search,
+				limit: filters?.limit,
+				offset: filters?.offset,
+				sortBy,
+				sortDir: filters?.sortDir === 'desc' ? 'desc' : 'asc',
+			}),
+			getCategoriesByUser(userId),
+			getDistinctBrands(userId),
+		])
+
+		return { ok: true as const, items, categories, brands, totalCount }
+	} catch (error) {
+		// eslint-disable-next-line no-console
+		console.error('@@ fetchInventoryData error:', error)
+
+		return { ok: false as const }
+	}
 }

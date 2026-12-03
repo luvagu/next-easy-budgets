@@ -60,6 +60,7 @@ export function InventoryTable({
 	const [brands, setBrands] = useState<string[]>([])
 	const [totalCount, setTotalCount] = useState(0)
 	const [isLoading, startTransition] = useTransition()
+	const [loadError, setLoadError] = useState(false)
 
 	// Dialog state
 	const [itemFormOpen, setItemFormOpen] = useState(false)
@@ -111,27 +112,44 @@ export function InventoryTable({
 
 	// Main fetch: runs on every pagination / filter change, and on `refetch()`
 	useEffect(() => {
+		// A newer request makes this one stale: ignore its answer so a slow
+		// response cannot overwrite a newer one
+		let isStale = false
+
 		startTransition(async () => {
+			// A network failure rejects the call; treat it like a failed load
 			const result = await fetchInventoryData({
 				categoryId: selectedCategory !== 'all' ? selectedCategory : undefined,
 				brand: selectedBrand !== 'all' ? selectedBrand : undefined,
 				search: debouncedSearch || undefined,
 				limit: pagination.pageSize,
 				offset: pagination.pageIndex * pagination.pageSize,
-			})
-			if (result) {
+				sortBy: sorting[0]?.id,
+				sortDir: sorting[0]?.desc ? 'desc' : 'asc',
+			}).catch(() => ({ ok: false as const }))
+			if (isStale) return
+
+			if (result.ok) {
+				setLoadError(false)
 				setItems(result.items as InventoryItemWithCategory[])
 				setCategories(result.categories)
 				setBrands(result.brands)
 				setTotalCount(result.totalCount)
+			} else {
+				setLoadError(true)
 			}
 		})
+
+		return () => {
+			isStale = true
+		}
 	}, [
 		pagination.pageIndex,
 		pagination.pageSize,
 		debouncedSearch,
 		selectedCategory,
 		selectedBrand,
+		sorting,
 		refreshKey,
 	])
 
@@ -233,7 +251,13 @@ export function InventoryTable({
 			columnVisibility,
 			pagination,
 		},
-		onSortingChange: setSorting,
+		// Sorting runs on the server, so it applies to every page, not only the
+		// rows on screen. A new sort starts again from the first page.
+		manualSorting: true,
+		onSortingChange: updater => {
+			setSorting(updater)
+			setPagination(prev => ({ ...prev, pageIndex: 0 }))
+		},
 		onPaginationChange: setPagination,
 		onColumnVisibilityChange: v => {
 			const newVal = typeof v === 'function' ? v(columnVisibility) : v
@@ -345,6 +369,28 @@ export function InventoryTable({
 									))}
 								</TableRow>
 							))
+						) : loadError ? (
+							<TableRow>
+								<TableCell
+									colSpan={columns.length}
+									className='h-32 text-center'
+								>
+									<p role='alert' className='font-medium text-destructive'>
+										{t('label_load_error')}
+									</p>
+									<p className='mt-1 text-sm text-muted-foreground'>
+										{t('label_load_error_desc')}
+									</p>
+									<Button
+										variant='outline'
+										size='sm'
+										className='mt-3'
+										onClick={refetch}
+									>
+										{t('label_retry')}
+									</Button>
+								</TableCell>
+							</TableRow>
 						) : table.getRowModel().rows.length === 0 ? (
 							<TableRow>
 								<TableCell
