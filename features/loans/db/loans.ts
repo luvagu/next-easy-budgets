@@ -12,7 +12,7 @@ import {
 import { cacheTag } from 'next/cache'
 import { BatchItem } from 'drizzle-orm/batch'
 import { INVOICE_NUM_PREFIX } from '@/features/inventory/constants/constants'
-import { isLoanPaid, normalizeEntryName } from '@/lib/utils'
+import { isLoanPaid, normalizeEntryName, PAID_TOLERANCE } from '@/lib/utils'
 
 export async function createLoan(data: typeof LoansTable.$inferInsert) {
 	let name = data.name
@@ -96,7 +96,7 @@ export async function setLoanArchived({
 	userId: string
 	isArchived: boolean
 }): Promise<{ ok: true } | { ok: false; reason: 'not_found' | 'not_paid' }> {
-	const isFullyPaid = sql`${LoansTable.installmensTotal} >= ${LoansTable.totalDebt} and ${LoansTable.totalDebt} > 0`
+	const isFullyPaid = sql`${LoansTable.installmensTotal} >= ${LoansTable.totalDebt} - ${PAID_TOLERANCE} and ${LoansTable.totalDebt} > 0`
 
 	const { rowCount } = await db
 		.update(LoansTable)
@@ -350,7 +350,7 @@ export async function recalculateLoanTotals({
 			.from(InstallmentsTable)
 			.where(and(eq(InstallmentsTable.parentId, parentId)))
 
-		const installmensTotal = Number(total) ?? 0
+		const installmensTotal = Math.round((Number(total) || 0) * 100) / 100
 
 		// 2. Get the loan's totalDebt
 		const [loan] = await db
@@ -360,7 +360,8 @@ export async function recalculateLoanTotals({
 				and(eq(LoansTable.clerkUserId, userId), eq(LoansTable.id, parentId)),
 			)
 
-		const dueAmount = (loan?.totalDebt ?? 0) - installmensTotal
+		const dueAmount =
+			Math.round(((loan?.totalDebt ?? 0) - installmensTotal) * 100) / 100
 
 		// A loan that is no longer fully paid cannot stay archived: return it to
 		// the active board so its balance counts in the dashboard totals again.
