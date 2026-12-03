@@ -61,6 +61,7 @@ export function MoveEntryItems({
 	const modalsT = useTranslations('modals')
 
 	const [setselectAllChecked, setSetselectAllChecked] = useState(false)
+	const [parentPickerOpen, setParentPickerOpen] = useState(false)
 
 	const itemText = commonT(`label_${entryItem}`, {
 		count: 1,
@@ -158,7 +159,10 @@ export function MoveEntryItems({
 											parent: parentText,
 										})}
 									</FormLabel>
-									<Popover>
+									<Popover
+										open={parentPickerOpen}
+										onOpenChange={setParentPickerOpen}
+									>
 										<PopoverTrigger asChild>
 											<FormControl>
 												<Button
@@ -201,6 +205,7 @@ export function MoveEntryItems({
 																onSelect={() => {
 																	form.setValue('newParentId', entry.id)
 																	form.clearErrors('newParentId')
+																	setParentPickerOpen(false)
 																}}
 															>
 																{entry.name}
