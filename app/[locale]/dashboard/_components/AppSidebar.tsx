@@ -123,7 +123,10 @@ export function AppSidebar({ counts }: { counts: SidebarCounts | null }) {
 					</SidebarGroupContent>
 				</SidebarGroup>
 			</SidebarContent>
-			<SidebarRail />
+			<SidebarRail
+				aria-label={t('label_toggle_sidebar')}
+				title={t('label_toggle_sidebar')}
+			/>
 		</Sidebar>
 	)
 }
