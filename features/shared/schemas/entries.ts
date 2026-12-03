@@ -5,7 +5,7 @@ import { getCardBgColorNames } from '@/lib/utils'
 const getGenericEntryTypes = (message: string) => {
 	return z.object({
 		name: z.string().trim().min(3, message),
-		amount: z.number().nonnegative(message),
+		amount: z.number().positive(message),
 		totalQuota: z.number().positive(message),
 		totalDebt: z.number().positive(message),
 		bgColor: z.enum([...getCardBgColorNames()]),

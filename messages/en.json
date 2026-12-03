@@ -81,7 +81,12 @@
 		"color_sky": "Sky",
 		"color_blue": "Blue",
 		"color_violet": "Violet",
-		"color_pink": "Pink"
+		"color_pink": "Pink",
+		"label_create_installment": "Add installment",
+		"label_create_expense": "Add expense",
+		"hint_installment_remaining": "Remaining debt: {amount}.",
+		"hint_expense_remaining": "Available in this budget: {amount}.",
+		"label_pay_remaining": "Pay the remaining balance"
 	},
 	"modals": {
 		"description_move_items": "Here you can move {items} to another {parent}.",
@@ -107,7 +112,6 @@
 		"label_loan": "Loan"
 	},
 	"server_messages": {
-		"error_budget_not_unique": "Budget name={name} already exists. Please insert a different name.",
 		"error_todo_not_unique": "Error: task with name={name} already exists.",
 		"error_archiving_budget": "There was an error archiving your budget",
 		"error_archiving_loan": "There was an error archiving your loan",
@@ -124,7 +128,6 @@
 		"error_deleting_installment": "There was an error deleting your installment",
 		"error_deleting_loan": "There was an error deleting your loan",
 		"error_deleting_todo": "There was an error deleting your task",
-		"error_loan_not_unique": "Loan name={name} already exists. Please insert a different name.",
 		"error_moving_expenses": "There was an error moving your expenses",
 		"error_moving_installments": "There was an error moving your installments",
 		"error_saving_budget_expenses": "There was an error saving your budget expenses",
@@ -154,7 +157,9 @@
 		"success_updating_loan": "Loan details updated",
 		"success_updating_todo": "Task updated",
 		"success_creating_loan": "Loan created",
-		"success_creating_budget": "Budget created"
+		"success_creating_budget": "Budget created",
+		"success_creating_installment": "Installment added",
+		"success_creating_expense": "Expense added"
 	},
 	"metadata": {
 		"meta_dashboard_title": "Dashboard",
@@ -277,7 +282,8 @@
 		"label_view_mode": "Layout",
 		"label_view_grid": "Grid",
 		"label_view_list": "List",
-		"label_kpis": "Summary"
+		"label_kpis": "Summary",
+		"label_back_to_entry": "Back to {name}"
 	},
 	"inventory": {
 		"label_add_item": "Add Item",

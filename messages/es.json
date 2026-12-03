@@ -81,7 +81,12 @@
 		"color_sky": "Celeste",
 		"color_blue": "Azul",
 		"color_violet": "Violeta",
-		"color_pink": "Rosa"
+		"color_pink": "Rosa",
+		"label_create_installment": "Añadir cuota",
+		"label_create_expense": "Añadir gasto",
+		"hint_installment_remaining": "Deuda restante: {amount}.",
+		"hint_expense_remaining": "Disponible en este presupuesto: {amount}.",
+		"label_pay_remaining": "Pagar el saldo restante"
 	},
 	"modals": {
 		"description_move_items": "Aquí puedes mover {items} a otro {parent}.",
@@ -107,7 +112,6 @@
 		"label_loan": "Préstamo"
 	},
 	"server_messages": {
-		"error_budget_not_unique": "El nombre del presupuesto={name} ya existe. Por favor, inserta un nombre diferente.",
 		"error_todo_not_unique": "Error: la tarea with nombre={name} ya existe.",
 		"error_archiving_budget": "Se produjo un error al archivar tu presupuesto",
 		"error_archiving_loan": "Se produjo un error al archivar tu préstamo",
@@ -124,7 +128,6 @@
 		"error_deleting_installment": "Se produjo un error al eliminar tu cuota",
 		"error_deleting_loan": "Hubo un error al eliminar tu préstamo",
 		"error_deleting_todo": "Hubo un error al eliminar tu tarea",
-		"error_loan_not_unique": "El nombre del préstamo={name} ya existe. Por favor, inserta un nombre diferente.",
 		"error_moving_expenses": "Hubo un error al mover tus gastos",
 		"error_moving_installments": "Hubo un error al mover sus cuotas",
 		"error_saving_budget_expenses": "Se produjo un error al guardar los gastos de tu presupuesto.",
@@ -154,7 +157,9 @@
 		"success_updating_loan": "Detalles del préstamo actualizados",
 		"success_updating_todo": "Taréa actualizada",
 		"success_creating_loan": "Préstamo creado",
-		"success_creating_budget": "Presupuesto creado"
+		"success_creating_budget": "Presupuesto creado",
+		"success_creating_installment": "Cuota añadida",
+		"success_creating_expense": "Gasto añadido"
 	},
 	"metadata": {
 		"meta_dashboard_title": "Tablero",
@@ -277,7 +282,8 @@
 		"label_view_mode": "Vista",
 		"label_view_grid": "Cuadrícula",
 		"label_view_list": "Lista",
-		"label_kpis": "Resumen"
+		"label_kpis": "Resumen",
+		"label_back_to_entry": "Volver a {name}"
 	},
 	"inventory": {
 		"label_add_item": "Agregar Artículo",

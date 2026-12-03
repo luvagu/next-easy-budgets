@@ -18,9 +18,7 @@ import {
 	updateBudgetExpenses as updateBudgetExpensesDB,
 	moveBudgetExpenses as moveBudgetExpensesDB,
 } from '@/features/budgets/db/budgets'
-import { redirect } from 'next/navigation'
-import { getLocale, getTranslations } from 'next-intl/server'
-import { TABS } from '@/constants/types'
+import { getTranslations } from 'next-intl/server'
 
 const BudgetEntrySchema = getBudgetEntrySchema()
 const EntryItemSchema = getEntryItemSchema()
@@ -57,7 +55,6 @@ export async function createBudget(
 		return {
 			error: true,
 			message: errorMessage,
-			reason: t('error_budget_not_unique', { name: data.name }),
 		}
 	}
 
@@ -103,7 +100,6 @@ export async function updateBudget(
 		return {
 			error: true,
 			message: errorMessage,
-			reason: t('error_budget_not_unique', { name: data.name }),
 		}
 	}
 }
@@ -158,9 +154,8 @@ export async function archiveBudget(
 export async function createExpense(
 	unsafeData: z.infer<typeof EntryItemSchema>,
 	parentId: string,
-): Promise<{ error: boolean; message: string } | undefined> {
+): Promise<{ error: boolean; message: string }> {
 	const { userId } = await auth()
-	const locale = await getLocale()
 	const t = await getTranslations('server_messages')
 
 	const { success, data } = EntryItemSchema.safeParse(unsafeData)
@@ -182,7 +177,7 @@ export async function createExpense(
 		}
 	}
 
-	redirect(`/${locale}/dashboard/budget/${parentId}/edit?tab=${TABS.ITEMS}`)
+	return { error: false, message: t('success_creating_expense') }
 }
 
 export async function deleteExpense({

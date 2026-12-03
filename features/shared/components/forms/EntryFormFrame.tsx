@@ -40,7 +40,7 @@ export function EntryFormFrame({
 			onSubmit={onSubmit}
 			noValidate
 			className={cn(
-				'grid gap-6',
+				'grid grid-cols-1 gap-6',
 				aside && 'lg:grid-cols-[minmax(0,1fr)_22rem]',
 			)}
 		>

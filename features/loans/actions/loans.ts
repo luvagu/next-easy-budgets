@@ -19,9 +19,7 @@ import {
 	updateLoanInstallments as updateLoanInstallmentsDB,
 	moveLoanInstallments as moveLoanInstallmentsDB,
 } from '@/features/loans/db/loans'
-import { redirect } from 'next/navigation'
-import { getLocale, getTranslations } from 'next-intl/server'
-import { TABS } from '@/constants/types'
+import { getTranslations } from 'next-intl/server'
 
 const LoanEntrySchema = getLoanEntrySchema()
 const CreateLoanEntrySchema = getCreateLoanEntrySchema()
@@ -59,7 +57,6 @@ export async function createLoan(
 		return {
 			error: true,
 			message: errorMessage,
-			reason: t('error_loan_not_unique', { name: data.name }),
 		}
 	}
 
@@ -105,7 +102,6 @@ export async function updateLoan(
 		return {
 			error: true,
 			message: errorMessage,
-			reason: t('error_loan_not_unique', { name: data.name }),
 		}
 	}
 }
@@ -167,9 +163,8 @@ export async function archiveLoan(
 export async function createInstallment(
 	unsafeData: z.infer<typeof EntryItemSchema>,
 	parentId: string,
-): Promise<{ error: boolean; message: string } | undefined> {
+): Promise<{ error: boolean; message: string }> {
 	const { userId } = await auth()
-	const locale = await getLocale()
 	const t = await getTranslations('server_messages')
 
 	const { success, data } = EntryItemSchema.safeParse(unsafeData)
@@ -191,7 +186,7 @@ export async function createInstallment(
 		}
 	}
 
-	redirect(`/${locale}/dashboard/loan/${parentId}/edit?tab=${TABS.ITEMS}`)
+	return { error: false, message: t('success_creating_installment') }
 }
 
 export async function deleteInstallment({

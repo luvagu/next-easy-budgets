@@ -1,58 +1,87 @@
 'use client'
 
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
+import { useLocale, useTranslations } from 'next-intl'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
 import {
 	Form,
 	FormControl,
+	FormDescription,
 	FormField,
 	FormItem,
 	FormLabel,
 	FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
-import { useTranslations } from 'next-intl'
-import { Button } from '@/components/ui/button'
-import { toast } from 'sonner'
-import { ENTRY_TYPES, CreateEntryItem } from '@/constants/types'
-import { getEntryItemSchema } from '@/features/shared/schemas/entries'
+import { ENTRY_TYPES, CreateEntryItem, TABS } from '@/constants/types'
 import { createExpense } from '@/features/budgets/actions/budgets'
 import { createInstallment } from '@/features/loans/actions/loans'
+import { getEntryItemSchema } from '@/features/shared/schemas/entries'
+import { useRouter } from '@/i18n/navigation'
+import { curencyFormatter } from '@/lib/utils'
+import { CurrencyField } from './CurrencyField'
+import { EntryFormFrame } from './EntryFormFrame'
+import { EntryFormSection } from './EntryFormSection'
 
-export function EntryItemForm({ parentId, entryItem }: CreateEntryItem) {
+type ItemFormValues = z.infer<ReturnType<typeof getEntryItemSchema>>
+
+export function EntryItemForm({
+	parentId,
+	entryItem,
+	remaining,
+}: CreateEntryItem & {
+	/** Debt still to pay (loans) or quota still available (budgets). */
+	remaining?: number
+}) {
 	const t = useTranslations('forms')
+	const locale = useLocale()
+	const router = useRouter()
 
-	const message = t('required')
+	const isExpense = entryItem === ENTRY_TYPES.EXPENSE
+	const entry = isExpense ? ENTRY_TYPES.BUDGET : ENTRY_TYPES.LOAN
+	const itemsHref = `/dashboard/${entry}/${parentId}/edit?tab=${TABS.ITEMS}`
 
-	const EntryItemSchema = getEntryItemSchema(message)
-
-	const form = useForm<z.infer<typeof EntryItemSchema>>({
-		resolver: zodResolver(EntryItemSchema),
-		defaultValues: {
-			name: '',
-			amount: 0,
-		},
+	const form = useForm<ItemFormValues>({
+		resolver: zodResolver(getEntryItemSchema(t('required'))),
+		mode: 'onTouched',
+		defaultValues: { name: '', amount: 0 },
 	})
 
-	const onSubmit = async (values: z.infer<typeof EntryItemSchema>) => {
-		const isExpense = entryItem === ENTRY_TYPES.EXPENSE
-		const action = isExpense ? createExpense : createInstallment
+	const [isRedirecting, setIsRedirecting] = useState(false)
 
+	const onSubmit = async (values: ItemFormValues) => {
+		const action = isExpense ? createExpense : createInstallment
 		const response = await action(values, parentId)
 
-		if (response?.error) {
+		if (response.error) {
 			toast.error(response.message)
+			return
 		}
+
+		toast.success(response.message)
+		setIsRedirecting(true)
+		router.push(itemsHref)
 	}
+
+	const showPayRemaining = !isExpense && remaining != null && remaining > 0
 
 	return (
 		<Form {...form}>
-			<form
+			<EntryFormFrame
 				onSubmit={form.handleSubmit(onSubmit)}
-				className='flex flex-col gap-6'
+				submitLabel={t(`label_create_${entryItem}`)}
+				cancelHref={itemsHref}
+				isPending={form.formState.isSubmitting || isRedirecting}
+				showErrorSummary={
+					form.formState.submitCount > 0 &&
+					Object.keys(form.formState.errors).length > 0
+				}
 			>
-				<div className='grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-6'>
+				<EntryFormSection title={t(`form_${entryItem}_details_title`)}>
 					<FormField
 						control={form.control}
 						name='name'
@@ -60,8 +89,9 @@ export function EntryItemForm({ parentId, entryItem }: CreateEntryItem) {
 							<FormItem>
 								<FormLabel>{t('label_name')}</FormLabel>
 								<FormControl>
-									<Input {...field} />
+									<Input {...field} autoComplete='off' autoFocus />
 								</FormControl>
+								<FormDescription>{t('hint_name')}</FormDescription>
 								<FormMessage />
 							</FormItem>
 						)}
@@ -73,32 +103,42 @@ export function EntryItemForm({ parentId, entryItem }: CreateEntryItem) {
 							<FormItem>
 								<FormLabel>{t(`label_${entryItem}_amount`)}</FormLabel>
 								<FormControl>
-									<Input
-										type='number'
-										{...field}
-										step='any'
-										min={0}
-										onChange={e =>
-											field.onChange(
-												isNaN(e.target.valueAsNumber)
-													? ''
-													: e.target.valueAsNumber,
-											)
-										}
-										// {...form.register('amount', { valueAsNumber: true })}
+									<CurrencyField
+										value={field.value}
+										onChange={field.onChange}
+										onBlur={field.onBlur}
 									/>
 								</FormControl>
+								{remaining != null && (
+									<FormDescription>
+										{t(`hint_${entryItem}_remaining`, {
+											amount: curencyFormatter(remaining, locale),
+										})}
+									</FormDescription>
+								)}
 								<FormMessage />
 							</FormItem>
 						)}
 					/>
-				</div>
-				<div className='self-end'>
-					<Button disabled={form.formState.isSubmitting} type='submit'>
-						{t('label_save')}
-					</Button>
-				</div>
-			</form>
+					{showPayRemaining && (
+						<div>
+							<Button
+								type='button'
+								variant='outline'
+								size='sm'
+								onClick={() =>
+									form.setValue('amount', remaining, {
+										shouldDirty: true,
+										shouldValidate: true,
+									})
+								}
+							>
+								{t('label_pay_remaining')}
+							</Button>
+						</div>
+					)}
+				</EntryFormSection>
+			</EntryFormFrame>
 		</Form>
 	)
 }
