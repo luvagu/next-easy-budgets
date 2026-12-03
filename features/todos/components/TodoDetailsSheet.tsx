@@ -14,7 +14,17 @@ import {
 	SheetHeader,
 	SheetTitle,
 } from '@/components/ui/sheet'
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from '@/components/ui/select'
 import { SegmentedControl } from '@/features/shared/components/SegmentedControl'
+import { RECURRENCES, type Recurrence } from '../lib/recurrence'
+import type { TodoLink } from '../lib/links'
+import { TaskLinkField } from './TaskLinkField'
 import { addDaysToToday, todayDateString } from '@/lib/dates'
 import { MAX_TODO_NOTES, type TodoPriority } from '../schemas/todos'
 import type { Todo, TodoDetails } from '../lib/types'
@@ -72,6 +82,10 @@ function DetailsForm({
 	const [dueDate, setDueDate] = useState(todo.dueDate ?? '')
 	const [priority, setPriority] = useState<TodoPriority>(todo.priority)
 	const [notes, setNotes] = useState(todo.notes ?? '')
+	const [recurrence, setRecurrence] = useState<Recurrence | null>(
+		todo.recurrence,
+	)
+	const [link, setLink] = useState<TodoLink | null>(todo.link)
 	const [touched, setTouched] = useState(false)
 
 	const nameError = name.trim().length < MIN_NAME_LENGTH
@@ -91,6 +105,9 @@ function DetailsForm({
 					dueDate: dueDate === '' ? null : dueDate,
 					priority,
 					notes: notes.trim() === '' ? null : notes,
+					// A task cannot repeat without a due date
+					recurrence: dueDate === '' ? null : recurrence,
+					link,
 				})
 			}}
 		>
@@ -162,6 +179,32 @@ function DetailsForm({
 			</div>
 
 			<div className='space-y-2'>
+				<Label htmlFor='todo-details-repeat'>{t('label_repeat')}</Label>
+				<Select
+					value={dueDate === '' ? 'none' : (recurrence ?? 'none')}
+					onValueChange={value =>
+						setRecurrence(value === 'none' ? null : (value as Recurrence))
+					}
+					disabled={dueDate === ''}
+				>
+					<SelectTrigger id='todo-details-repeat' className='w-full'>
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent>
+						<SelectItem value='none'>{t('repeat_none')}</SelectItem>
+						{RECURRENCES.map(value => (
+							<SelectItem key={value} value={value}>
+								{t(`repeat_${value}`)}
+							</SelectItem>
+						))}
+					</SelectContent>
+				</Select>
+				<p className='text-xs text-muted-foreground'>
+					{dueDate === '' ? t('repeat_needs_date') : t('repeat_hint')}
+				</p>
+			</div>
+
+			<div className='space-y-2'>
 				<p
 					id='todo-details-priority'
 					className='text-sm leading-none font-medium'
@@ -180,7 +223,10 @@ function DetailsForm({
 				/>
 			</div>
 
+			<TaskLinkField value={link} onChange={setLink} />
+
 			<div className='space-y-2'>
+				{' '}
 				<Label htmlFor='todo-details-notes'>{t('label_notes')}</Label>
 				<Textarea
 					id='todo-details-notes'

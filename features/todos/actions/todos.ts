@@ -21,6 +21,7 @@ import {
 	type TodoSnapshotRow,
 } from '@/features/todos/db/todos'
 import { isPostgresError } from '@/lib/utils'
+import { isPlausibleToday, RECURRENCES } from '@/features/todos/lib/recurrence'
 import {
 	MAX_PASTED_TASKS,
 	MAX_TASK_NAME,
@@ -110,7 +111,9 @@ export async function createTodos(
 export async function updateTodo(
 	id: string,
 	unsafeData: z.infer<typeof PartialTodoDetailsSchema>,
-): Promise<{ error: boolean; message: string }> {
+	/** The user's calendar day (`YYYY-MM-DD`): needed to complete a repeating task. */
+	today?: string,
+): Promise<{ error: boolean; message: string; rolledTo: string | null }> {
 	const { userId } = await auth()
 	const t = await getTranslations('server_messages')
 
@@ -121,17 +124,20 @@ export async function updateTodo(
 		return {
 			error: true,
 			message: errorMessage,
+			rolledTo: null,
 		}
 	}
 
-	const isSuccess = await updateTodoDB(data, {
+	const result = await updateTodoDB(data, {
 		id,
 		userId,
+		today: today && isPlausibleToday(today) ? today : undefined,
 	})
 
 	return {
-		error: !isSuccess,
-		message: isSuccess ? t('success_updating_todo') : errorMessage,
+		error: !result.ok,
+		message: result.ok ? t('success_updating_todo') : errorMessage,
+		rolledTo: result.ok ? result.rolledTo : null,
 	}
 }
 
@@ -171,6 +177,10 @@ const RestoreSchema = z
 				.nullable(),
 			priority: z.enum(TODO_PRIORITIES),
 			notes: z.string().max(2000).nullable(),
+			recurrence: z.enum(RECURRENCES).nullable(),
+			loanId: z.string().uuid().nullable(),
+			budgetId: z.string().uuid().nullable(),
+			inventoryItemId: z.string().uuid().nullable(),
 			completedAt: z.coerce.date().nullable(),
 			position: z.number().int(),
 			createdAt: z.coerce.date(),
@@ -183,21 +193,28 @@ const RestoreSchema = z
 export async function setTodosCompleted(
 	ids: string[],
 	completed: boolean,
-): Promise<{ error: boolean; message: string }> {
+	today?: string,
+): Promise<{ error: boolean; message: string; rolled: number }> {
 	const { userId } = await auth()
 	const t = await getTranslations('server_messages')
 	const errorMessage = t('error_updating_todo')
 	const parsed = IdsSchema.safeParse(ids)
 
 	if (!parsed.success || userId == null) {
-		return { error: true, message: errorMessage }
+		return { error: true, message: errorMessage, rolled: 0 }
 	}
 
-	const count = await setTodosCompletedDB(parsed.data, completed, userId)
+	const { count, rolled } = await setTodosCompletedDB(
+		parsed.data,
+		completed,
+		userId,
+		today && isPlausibleToday(today) ? today : undefined,
+	)
 
 	return {
 		error: count === 0,
 		message: count > 0 ? t('success_updating_todo') : errorMessage,
+		rolled,
 	}
 }
 

@@ -1,4 +1,6 @@
 import type { TodoPriority } from '../schemas/todos'
+import type { TodoLink } from './links'
+import type { Recurrence } from './recurrence'
 
 export type Todo = {
 	id: string
@@ -8,6 +10,8 @@ export type Todo = {
 	dueDate: string | null
 	priority: TodoPriority
 	notes: string | null
+	recurrence: Recurrence | null
+	link: TodoLink | null
 	completedAt: Date | null
 	position: number
 	createdAt: Date
@@ -15,4 +19,7 @@ export type Todo = {
 }
 
 /** What the details sheet saves. */
-export type TodoDetails = Pick<Todo, 'name' | 'dueDate' | 'priority' | 'notes'>
+export type TodoDetails = Pick<
+	Todo,
+	'name' | 'dueDate' | 'priority' | 'notes' | 'recurrence' | 'link'
+>
