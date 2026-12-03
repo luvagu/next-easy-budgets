@@ -1,6 +1,10 @@
 'use server'
 
 import { getAddTodoSchema } from '@/features/shared/schemas/entries'
+import {
+	PartialTodoDetailsSchema,
+	TODO_PRIORITIES,
+} from '@/features/todos/schemas/todos'
 import { auth } from '@clerk/nextjs/server'
 import { z } from 'zod'
 import { getTranslations } from 'next-intl/server'
@@ -12,11 +16,12 @@ import {
 	deleteTodos as deleteTodosDB,
 	clearCompletedTodos as clearCompletedTodosDB,
 	restoreTodos as restoreTodosDB,
+	moveTodo as moveTodoDB,
+	type TodoSnapshotRow,
 } from '@/features/todos/db/todos'
 import { isPostgresError } from '@/lib/utils'
 
 const AddTodoSchema = getAddTodoSchema()
-const PartialAddTodoSchema = AddTodoSchema.partial()
 
 export async function createTodo(
 	unsafeData: z.infer<typeof AddTodoSchema>,
@@ -71,12 +76,12 @@ export async function createTodo(
 
 export async function updateTodo(
 	id: string,
-	unsafeData: z.infer<typeof PartialAddTodoSchema>,
+	unsafeData: z.infer<typeof PartialTodoDetailsSchema>,
 ): Promise<{ error: boolean; message: string }> {
 	const { userId } = await auth()
 	const t = await getTranslations('server_messages')
 
-	const { success, data } = PartialAddTodoSchema.safeParse(unsafeData)
+	const { success, data } = PartialTodoDetailsSchema.safeParse(unsafeData)
 	const errorMessage = t('error_updating_todo')
 
 	if (!success || userId == null) {
@@ -117,12 +122,7 @@ export async function deleteTodo(
 	}
 }
 
-export type TodoSnapshot = {
-	id: string
-	name: string
-	completed: boolean
-	createdAt: Date
-}
+export type TodoSnapshot = TodoSnapshotRow
 
 const IdsSchema = z.array(z.string().min(1)).min(1).max(200)
 
@@ -132,6 +132,14 @@ const RestoreSchema = z
 			id: z.string().min(1),
 			name: z.string().trim().min(3),
 			completed: z.boolean(),
+			dueDate: z
+				.string()
+				.regex(/^\d{4}-\d{2}-\d{2}$/)
+				.nullable(),
+			priority: z.enum(TODO_PRIORITIES),
+			notes: z.string().max(2000).nullable(),
+			completedAt: z.coerce.date().nullable(),
+			position: z.number().int(),
 			createdAt: z.coerce.date(),
 		}),
 	)
@@ -220,5 +228,30 @@ export async function restoreTodos(
 	return {
 		error: count === 0,
 		message: count > 0 ? t('success_saving_todo') : errorMessage,
+	}
+}
+
+/** Moves a task one place up or down in the manual order. */
+export async function moveTodo(
+	id: string,
+	direction: 'up' | 'down',
+): Promise<{ error: boolean; message: string }> {
+	const { userId } = await auth()
+	const t = await getTranslations('server_messages')
+	const errorMessage = t('error_updating_todo')
+
+	if (
+		userId == null ||
+		(direction !== 'up' && direction !== 'down') ||
+		typeof id !== 'string'
+	) {
+		return { error: true, message: errorMessage }
+	}
+
+	const moved = await moveTodoDB(id, direction, userId)
+
+	return {
+		error: !moved,
+		message: moved ? t('success_updating_todo') : errorMessage,
 	}
 }
