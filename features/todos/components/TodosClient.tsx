@@ -20,6 +20,10 @@ import {
 	ChevronUpIcon,
 	CircleCheckBigIcon,
 	FlagIcon,
+	HandCoinsIcon,
+	PackageIcon,
+	RepeatIcon,
+	WalletIcon,
 	ListChecksIcon,
 	NotebookPenIcon,
 	StickyNoteIcon,
@@ -69,7 +73,10 @@ import {
 import { SegmentedControl } from '@/features/shared/components/SegmentedControl'
 import { getAddTodoSchema } from '@/features/shared/schemas/entries'
 import { normalizeSearch } from '@/lib/entryStatus'
-import { parseDateString } from '@/lib/dates'
+import { parseDateString, todayDateString } from '@/lib/dates'
+import { Link } from '@/i18n/navigation'
+import { linkHref, type TodoLink } from '../lib/links'
+import { nextOccurrence } from '../lib/recurrence'
 import { cn } from '@/lib/utils'
 import { PasteTasksDialog } from './PasteTasksDialog'
 import { TodoDetailsSheet } from './TodoDetailsSheet'
@@ -93,7 +100,7 @@ type Sort = 'manual' | 'newest' | 'oldest' | 'az' | 'due' | 'priority'
 
 type OptimisticAction =
 	| { type: 'add'; todo: Todo }
-	| { type: 'complete'; ids: string[]; completed: boolean }
+	| { type: 'complete'; ids: string[]; completed: boolean; today: string }
 	| { type: 'remove'; ids: string[] }
 	| { type: 'rename'; id: string; name: string }
 	| { type: 'details'; id: string; details: TodoDetails }
@@ -104,11 +111,22 @@ function reduceTodos(todos: Todo[], action: OptimisticAction): Todo[] {
 		case 'add':
 			return [...todos, action.todo]
 		case 'complete':
-			return todos.map(todo =>
-				action.ids.includes(todo.id)
-					? { ...todo, completed: action.completed }
-					: todo,
-			)
+			return todos.map(todo => {
+				if (!action.ids.includes(todo.id)) return todo
+				// A repeating task is not finished: its due date moves on (as on the server)
+				if (action.completed && todo.recurrence && todo.dueDate) {
+					return {
+						...todo,
+						dueDate: nextOccurrence(
+							todo.dueDate,
+							todo.recurrence,
+							action.today,
+						),
+					}
+				}
+
+				return { ...todo, completed: action.completed }
+			})
 		case 'remove':
 			return todos.filter(todo => !action.ids.includes(todo.id))
 		case 'rename':
@@ -117,7 +135,15 @@ function reduceTodos(todos: Todo[], action: OptimisticAction): Todo[] {
 			)
 		case 'details':
 			return todos.map(todo =>
-				todo.id === action.id ? { ...todo, ...action.details } : todo,
+				todo.id === action.id
+					? {
+							...todo,
+							...action.details,
+							recurrence: action.details.dueDate
+								? action.details.recurrence
+								: null,
+						}
+					: todo,
 			)
 		case 'move': {
 			// Same rewrite the server does: swap with the neighbour, renumber
@@ -214,6 +240,8 @@ export function TodosClient({ todosLis }: { todosLis: Todo[] }) {
 					dueDate: null,
 					priority: 'medium',
 					notes: null,
+					recurrence: null,
+					link: null,
 					completedAt: null,
 					position: Math.min(0, ...todos.map(todo => todo.position)) - 1,
 					createdAt: stamp,
@@ -250,6 +278,8 @@ export function TodosClient({ todosLis }: { todosLis: Todo[] }) {
 						dueDate: null,
 						priority: 'medium',
 						notes: null,
+						recurrence: null,
+						link: null,
 						completedAt: null,
 						position: top - names.length + index,
 						createdAt: stamp,
@@ -265,11 +295,45 @@ export function TodosClient({ todosLis }: { todosLis: Todo[] }) {
 	}
 
 	function toggle(todo: Todo, completed: boolean) {
-		startTransition(async () => {
-			applyOptimistic({ type: 'complete', ids: [todo.id], completed })
-			const { error, message } = await updateTodo(todo.id, { completed })
+		const today = todayDateString()
 
-			if (error) toast.error(message)
+		startTransition(async () => {
+			applyOptimistic({ type: 'complete', ids: [todo.id], completed, today })
+			const { error, message, rolledTo } = await updateTodo(
+				todo.id,
+				{ completed },
+				today,
+			)
+
+			if (error) {
+				toast.error(message)
+				return
+			}
+
+			// A repeating task stays open on its next date: say so, and allow undo
+			if (rolledTo) {
+				toast(
+					t('toast_repeated', {
+						date: format.dateTime(parseDateString(rolledTo), {
+							month: 'short',
+							day: 'numeric',
+						}),
+					}),
+					{
+						duration: 8000,
+						action: {
+							label: t('label_undo'),
+							onClick: () =>
+								startTransition(async () => {
+									const result = await updateTodo(todo.id, {
+										dueDate: todo.dueDate,
+									})
+									if (result.error) toast.error(result.message)
+								}),
+						},
+					},
+				)
+			}
 		})
 	}
 
@@ -365,13 +429,19 @@ export function TodosClient({ todosLis }: { todosLis: Todo[] }) {
 
 	function bulkComplete(completed: boolean) {
 		const ids = [...selectedIds]
+		const today = todayDateString()
 		stopSelecting()
 
 		startTransition(async () => {
-			applyOptimistic({ type: 'complete', ids, completed })
-			const { error, message } = await setTodosCompleted(ids, completed)
+			applyOptimistic({ type: 'complete', ids, completed, today })
+			const { error, message, rolled } = await setTodosCompleted(
+				ids,
+				completed,
+				today,
+			)
 
 			if (error) toast.error(message)
+			else if (rolled > 0) toast(t('toast_repeated_many', { count: rolled }))
 		})
 	}
 
@@ -603,7 +673,11 @@ export function TodosClient({ todosLis }: { todosLis: Todo[] }) {
 		const nameId = `todo-name-${todo.id}`
 		const dueStatus = getDueStatus(todo.dueDate, todo.completed)
 		const hasMeta =
-			todo.priority !== 'medium' || todo.dueDate != null || !!todo.notes
+			todo.priority !== 'medium' ||
+			todo.dueDate != null ||
+			!!todo.notes ||
+			todo.recurrence != null ||
+			todo.link != null
 
 		return (
 			<li key={todo.id}>
@@ -723,6 +797,14 @@ export function TodosClient({ todosLis }: { todosLis: Todo[] }) {
 													{dueLabel(todo, dueStatus)}
 												</span>
 											)}
+											{todo.recurrence && (
+												<span className='inline-flex items-center gap-1'>
+													<RepeatIcon className='size-3' aria-hidden />
+													<span className='sr-only'>{t('label_repeats')}</span>
+													{t(`repeat_${todo.recurrence}`)}
+												</span>
+											)}
+											{todo.link && <TaskLinkChip link={todo.link} />}
 											{todo.notes && (
 												<span className='inline-flex items-center gap-1'>
 													<StickyNoteIcon className='size-3' aria-hidden />
@@ -1199,6 +1281,29 @@ export function TodosClient({ todosLis }: { todosLis: Todo[] }) {
 				onSave={saveDetails}
 			/>
 		</div>
+	)
+}
+
+const LINK_ICON = {
+	loan: HandCoinsIcon,
+	budget: WalletIcon,
+	inventory: PackageIcon,
+} as const
+
+/** The loan, budget or item a task is about, as a link to it. */
+function TaskLinkChip({ link }: { link: TodoLink }) {
+	const t = useTranslations('todos')
+	const Icon = LINK_ICON[link.type]
+
+	return (
+		<Link
+			href={linkHref(link)}
+			className='inline-flex min-w-0 items-center gap-1 rounded-sm underline-offset-2 hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring'
+		>
+			<Icon className='size-3 shrink-0' aria-hidden />
+			<span className='sr-only'>{t(`link_${link.type}`)}: </span>
+			<span className='truncate'>{link.name}</span>
+		</Link>
 	)
 }
 

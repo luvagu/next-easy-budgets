@@ -1,6 +1,23 @@
 import { db } from '@/drizzle/db'
-import { TodosTable } from '@/drizzle/schema/todos'
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
+import {
+	BudgetsTable,
+	InventoryItemsTable,
+	LoansTable,
+	TodosTable,
+} from '@/drizzle/schema'
+import {
+	and,
+	asc,
+	desc,
+	eq,
+	getTableColumns,
+	inArray,
+	isNotNull,
+	sql,
+} from 'drizzle-orm'
+import { nextOccurrence, type Recurrence } from '../lib/recurrence'
+import type { LinkType, TodoLink } from '../lib/links'
+import { isPostgresError } from '@/lib/utils'
 import { cacheTag } from 'next/cache'
 import {
 	getTodosGlobalTag,
@@ -17,6 +34,10 @@ const snapshotColumns = {
 	dueDate: TodosTable.dueDate,
 	priority: TodosTable.priority,
 	notes: TodosTable.notes,
+	recurrence: TodosTable.recurrence,
+	loanId: TodosTable.loanId,
+	budgetId: TodosTable.budgetId,
+	inventoryItemId: TodosTable.inventoryItemId,
 	completedAt: TodosTable.completedAt,
 	position: TodosTable.position,
 	createdAt: TodosTable.createdAt,
@@ -29,9 +50,59 @@ export type TodoSnapshotRow = {
 	dueDate: string | null
 	priority: 'low' | 'medium' | 'high'
 	notes: string | null
+	recurrence: Recurrence | null
+	loanId: string | null
+	budgetId: string | null
+	inventoryItemId: string | null
 	completedAt: Date | null
 	position: number
 	createdAt: Date
+}
+
+export type TodoUpdate = Partial<{
+	name: string
+	completed: boolean
+	dueDate: string | null
+	priority: 'low' | 'medium' | 'high'
+	notes: string | null
+	recurrence: Recurrence | null
+	link: { type: LinkType; id: string } | null
+}>
+
+/** True when the loan / budget / item exists and is the user's. */
+async function ownsLinkTarget(
+	link: { type: LinkType; id: string },
+	userId: string,
+) {
+	const [row] =
+		link.type === 'loan'
+			? await db
+					.select({ id: LoansTable.id })
+					.from(LoansTable)
+					.where(
+						and(eq(LoansTable.id, link.id), eq(LoansTable.clerkUserId, userId)),
+					)
+			: link.type === 'budget'
+				? await db
+						.select({ id: BudgetsTable.id })
+						.from(BudgetsTable)
+						.where(
+							and(
+								eq(BudgetsTable.id, link.id),
+								eq(BudgetsTable.clerkUserId, userId),
+							),
+						)
+				: await db
+						.select({ id: InventoryItemsTable.id })
+						.from(InventoryItemsTable)
+						.where(
+							and(
+								eq(InventoryItemsTable.id, link.id),
+								eq(InventoryItemsTable.clerkUserId, userId),
+							),
+						)
+
+	return row != null
 }
 
 export async function createTodo(data: typeof TodosTable.$inferInsert) {
@@ -74,35 +145,71 @@ export async function createTodos(names: string[], userId: string) {
 	return inserted.length
 }
 
+/**
+ * Updates a task. Completing a repeating task does not finish it: its due date
+ * moves to the next occurrence (`rolledTo`) and it stays open. `today` is the
+ * user's calendar day (the server cannot know it).
+ */
 export async function updateTodo(
-	data: Partial<typeof TodosTable.$inferInsert>,
-	{ id, userId }: { id: string; userId: string },
-) {
-	let name = data.name
+	data: TodoUpdate,
+	{ id, userId, today }: { id: string; userId: string; today?: string },
+): Promise<{ ok: false } | { ok: true; rolledTo: string | null }> {
+	const { link, completed, ...rest } = data
+	const name = rest.name ? normalizeEntryName(rest.name) : undefined
 
-	if (name) {
-		name = normalizeEntryName(name)
+	if (link && !(await ownsLinkTarget(link, userId))) return { ok: false }
+
+	let rolledTo: string | null = null
+	let completion: { completed: boolean; completedAt: Date | null } | undefined
+	let dueDate = rest.dueDate
+
+	if (completed !== undefined) {
+		completion = {
+			completed,
+			completedAt: completed ? new Date() : null,
+		}
+
+		if (completed && today) {
+			const [current] = await db
+				.select({
+					recurrence: TodosTable.recurrence,
+					dueDate: TodosTable.dueDate,
+				})
+				.from(TodosTable)
+				.where(and(eq(TodosTable.clerkUserId, userId), eq(TodosTable.id, id)))
+			const recurrence = rest.recurrence ?? current?.recurrence
+			const due = dueDate ?? current?.dueDate
+
+			if (recurrence && due) {
+				rolledTo = nextOccurrence(due, recurrence, today)
+				dueDate = rolledTo
+				completion = { completed: false, completedAt: null }
+			}
+		}
 	}
 
 	const { rowCount } = await db
 		.update(TodosTable)
 		.set({
-			...data,
+			...rest,
 			...(name && { name }),
-			// Remember when a task was finished (cleared when it is reopened)
-			...(data.completed !== undefined && {
-				completedAt: data.completed ? new Date() : null,
+			...(dueDate !== undefined && { dueDate }),
+			// Without a due date a task cannot repeat
+			...(dueDate === null && { recurrence: null }),
+			...(link !== undefined && {
+				loanId: link?.type === 'loan' ? link.id : null,
+				budgetId: link?.type === 'budget' ? link.id : null,
+				inventoryItemId: link?.type === 'inventory' ? link.id : null,
 			}),
+			...completion,
 		})
 		.where(and(eq(TodosTable.clerkUserId, userId), eq(TodosTable.id, id)))
 
-	const isSuccess = rowCount > 0
+	if (rowCount === 0) return { ok: false }
 
-	if (isSuccess) {
-		revalidateTodosCache({ id, userId })
-	}
+	revalidateTodosCache({ id, userId })
 
-	return isSuccess
+	return { ok: true, rolledTo }
 }
 
 export async function deleteTodo({
@@ -125,22 +232,74 @@ export async function deleteTodo({
 	return isDeleted
 }
 
-/** Marks several tasks done or open. Returns how many changed. */
+/**
+ * Marks several tasks done or open. Repeating tasks are not finished when
+ * marked done: they move to their next occurrence instead. Returns how many
+ * changed and how many of those only moved on.
+ */
 export async function setTodosCompleted(
 	ids: string[],
 	completed: boolean,
 	userId: string,
+	today?: string,
 ) {
-	if (ids.length === 0) return 0
+	if (ids.length === 0) return { count: 0, rolled: 0 }
 
-	const { rowCount } = await db
-		.update(TodosTable)
-		.set({ completed, completedAt: completed ? new Date() : null })
-		.where(and(eq(TodosTable.clerkUserId, userId), inArray(TodosTable.id, ids)))
+	let rolled: { id: string; dueDate: string }[] = []
 
-	if (rowCount > 0) revalidateTodosCache({ userId })
+	if (completed && today) {
+		const repeating = await db
+			.select({
+				id: TodosTable.id,
+				recurrence: TodosTable.recurrence,
+				dueDate: TodosTable.dueDate,
+			})
+			.from(TodosTable)
+			.where(
+				and(
+					eq(TodosTable.clerkUserId, userId),
+					inArray(TodosTable.id, ids),
+					isNotNull(TodosTable.recurrence),
+					isNotNull(TodosTable.dueDate),
+				),
+			)
+		rolled = repeating.map(row => ({
+			id: row.id,
+			dueDate: nextOccurrence(row.dueDate!, row.recurrence!, today),
+		}))
+	}
 
-	return rowCount
+	const rolledIds = new Set(rolled.map(row => row.id))
+	const finishIds = ids.filter(id => !rolledIds.has(id))
+	let count = 0
+
+	if (rolled.length > 0) {
+		const values = sql.join(
+			rolled.map(row => sql`(${row.id}::uuid, ${row.dueDate}::date)`),
+			sql`, `,
+		)
+		await db.execute(
+			sql`UPDATE ${TodosTable} SET "due_date" = v.due, "completed" = false, "completed_at" = NULL, "updated_at" = now() FROM (VALUES ${values}) AS v(id, due) WHERE ${TodosTable.id} = v.id AND ${TodosTable.clerkUserId} = ${userId}`,
+		)
+		count += rolled.length
+	}
+
+	if (finishIds.length > 0) {
+		const { rowCount } = await db
+			.update(TodosTable)
+			.set({ completed, completedAt: completed ? new Date() : null })
+			.where(
+				and(
+					eq(TodosTable.clerkUserId, userId),
+					inArray(TodosTable.id, finishIds),
+				),
+			)
+		count += rowCount
+	}
+
+	if (count > 0) revalidateTodosCache({ userId })
+
+	return { count, rolled: rolled.length }
 }
 
 /** Deletes several tasks and returns them (so the caller can offer an undo). */
@@ -175,11 +334,37 @@ export async function clearCompletedTodos(userId: string) {
 export async function restoreTodos(rows: TodoSnapshotRow[], userId: string) {
 	if (rows.length === 0) return 0
 
-	const inserted = await db
-		.insert(TodosTable)
-		.values(rows.map(row => ({ ...row, clerkUserId: userId })))
-		.onConflictDoNothing()
-		.returning({ id: TodosTable.id })
+	const insert = (values: TodoSnapshotRow[]) =>
+		db
+			.insert(TodosTable)
+			.values(values.map(row => ({ ...row, clerkUserId: userId })))
+			.onConflictDoNothing()
+			.returning({ id: TodosTable.id })
+
+	let inserted
+	try {
+		inserted = await insert(rows)
+	} catch (error) {
+		// A loan / budget / item they pointed at was deleted since: put the
+		// tasks back without that link
+		if (
+			error instanceof Error &&
+			error.cause &&
+			isPostgresError(error.cause) &&
+			error.cause.code === '23503'
+		) {
+			inserted = await insert(
+				rows.map(row => ({
+					...row,
+					loanId: null,
+					budgetId: null,
+					inventoryItemId: null,
+				})),
+			)
+		} else {
+			throw error
+		}
+	}
 
 	if (inserted.length > 0) revalidateTodosCache({ userId })
 
@@ -239,9 +424,44 @@ export async function getTodos(
 
 	cacheTag(getTodosGlobalTag(), getUserTodosTag(userId))
 
-	return await db.query.TodosTable.findMany({
-		where: ({ clerkUserId }, { eq }) => eq(clerkUserId, userId),
-		orderBy: ({ createdAt }, { asc }) => asc(createdAt),
-		limit,
-	})
+	const query = db
+		.select({
+			...getTableColumns(TodosTable),
+			loanName: LoansTable.name,
+			budgetName: BudgetsTable.name,
+			itemName: InventoryItemsTable.name,
+		})
+		.from(TodosTable)
+		.leftJoin(LoansTable, eq(TodosTable.loanId, LoansTable.id))
+		.leftJoin(BudgetsTable, eq(TodosTable.budgetId, BudgetsTable.id))
+		.leftJoin(
+			InventoryItemsTable,
+			eq(TodosTable.inventoryItemId, InventoryItemsTable.id),
+		)
+		.where(eq(TodosTable.clerkUserId, userId))
+		.orderBy(asc(TodosTable.createdAt))
+	const rows = await (limit == null ? query : query.limit(limit))
+
+	return rows.map(
+		({
+			loanId,
+			budgetId,
+			inventoryItemId,
+			loanName,
+			budgetName,
+			itemName,
+			...todo
+		}) => {
+			const link: TodoLink | null =
+				loanId && loanName != null
+					? { type: 'loan', id: loanId, name: loanName }
+					: budgetId && budgetName != null
+						? { type: 'budget', id: budgetId, name: budgetName }
+						: inventoryItemId && itemName != null
+							? { type: 'inventory', id: inventoryItemId, name: itemName }
+							: null
+
+			return { ...todo, link }
+		},
+	)
 }
