@@ -123,7 +123,11 @@ export function EntryDetailHeader({
 			<div className='flex items-center gap-2'>
 				{canQuickAdd &&
 					(addItem ? (
-						<Button size='sm' onClick={addItem.openAddItem}>
+						<Button
+							size='sm'
+							data-add-item-trigger
+							onClick={addItem.openAddItem}
+						>
 							<PlusIcon aria-hidden />
 							{forms(`label_add_${type}_item`)}
 						</Button>

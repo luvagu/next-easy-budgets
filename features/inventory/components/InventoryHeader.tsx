@@ -7,10 +7,12 @@ import {
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
+	DropdownMenuShortcut,
 	DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import {
 	CalculatorIcon,
+	CommandIcon,
 	DownloadIcon,
 	HistoryIcon,
 	MoreHorizontalIcon,
@@ -32,6 +34,7 @@ export function InventoryHeader({
 	onTaxonomy,
 	onExportAll,
 	isExporting,
+	onCommandMenu,
 }: {
 	title: string
 	cartCount: number
@@ -43,6 +46,7 @@ export function InventoryHeader({
 	onTaxonomy: () => void
 	onExportAll: () => void
 	isExporting: boolean
+	onCommandMenu: () => void
 }) {
 	const t = useTranslations('inventory')
 
@@ -85,6 +89,11 @@ export function InventoryHeader({
 						</Button>
 					</DropdownMenuTrigger>
 					<DropdownMenuContent align='end'>
+						<DropdownMenuItem onSelect={onCommandMenu}>
+							<CommandIcon className='size-3.5' aria-hidden />
+							{t('label_command_menu')}
+							<DropdownMenuShortcut>⌘/Ctrl K</DropdownMenuShortcut>
+						</DropdownMenuItem>
 						<DropdownMenuItem onSelect={onCalculator}>
 							<CalculatorIcon className='size-3.5' aria-hidden />
 							{t('label_calculator')}
