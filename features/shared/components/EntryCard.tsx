@@ -1,6 +1,6 @@
 'use client'
 
-import { parseDateString } from '@/lib/dates'
+import { parseDateString, relativeDayText } from '@/lib/dates'
 import { useId } from 'react'
 import { Link } from '@/i18n/navigation'
 import { Card } from '@/components/ui/card'
@@ -18,6 +18,7 @@ import { cn, curencyFormatter, isLoanPaid } from '@/lib/utils'
 import {
 	CARD_ACCENT_COLORS,
 	getEntryStatus,
+	getLoanDisplayDate,
 	getProgressPercent,
 	STATUS_STYLES,
 } from '@/lib/entryStatus'
@@ -38,7 +39,7 @@ export function EntryCard({
 	const locale = useLocale()
 	const titleId = useId()
 
-	const { id, name, bgColor, dueDate, isArchived } = entryData
+	const { id, name, bgColor, isArchived } = entryData
 
 	const isLoan = type === ENTRY_TYPES.LOAN
 	const item = isLoan ? ENTRY_TYPES.INSTALLMENT : ENTRY_TYPES.EXPENSE
@@ -59,16 +60,21 @@ export function EntryCard({
 	// Nothing to add to a settled or archived entry.
 	const canQuickAdd = !isArchived && !isPaid
 
-	const dueDateText =
-		isLoan && !isPaid && dueDate
-			? t('label_loan_due_date', {
-					date: format.dateTime(parseDateString(dueDate as string), {
+	const displayDate = isLoan && !isPaid ? getLoanDisplayDate(entryData) : null
+	const dueDateText = displayDate
+		? t(
+				displayDate.kind === 'next'
+					? 'label_loan_due_date'
+					: 'label_loan_settlement_date',
+				{
+					date: format.dateTime(parseDateString(displayDate.date), {
 						year: 'numeric',
 						month: 'short',
 						day: 'numeric',
 					}),
-				})
-			: null
+				},
+			)
+		: null
 
 	const addLabel = forms(`label_add_${type}_item`)
 
@@ -166,7 +172,7 @@ export function EntryCard({
 
 				{(dueDateText || canQuickAdd) && (
 					<div className='flex flex-wrap items-center justify-between gap-2 border-t px-5 pt-3'>
-						{dueDateText ? (
+						{dueDateText && displayDate ? (
 							<p
 								className={cn(
 									'flex items-center gap-1.5 text-sm',
@@ -180,10 +186,11 @@ export function EntryCard({
 									{dueDateText}
 									<span className='text-muted-foreground'>
 										{' · '}
-										{format.relativeTime(
-											parseDateString(dueDate as string),
-											now,
-										)}
+										{relativeDayText(displayDate.date, locale) ??
+											format.relativeTime(
+												parseDateString(displayDate.date),
+												now,
+											)}
 									</span>
 								</span>
 							</p>

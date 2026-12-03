@@ -80,7 +80,10 @@ export function EntriesGrid({
 		isLoan ? getLoanStatus(entry) : getBudgetStatus(entry)
 
 	// ── View (Active | Archived) ─────────────────────────────────────────────
-	const archivedCount = entriesData.filter(entry => entry.isArchived).length
+	// Archiving is for loans only: every budget is active.
+	const archivedCount = isLoan
+		? entriesData.filter(entry => entry.isArchived).length
+		: 0
 	const activeCount = entriesData.length - archivedCount
 
 	// Unarchiving the last archived card must not strand the user on an empty
@@ -89,9 +92,9 @@ export function EntriesGrid({
 
 	// Everything below (KPIs, counts, cards) follows the current view, so archived
 	// entries never count toward the active totals.
-	const viewEntries = entriesData.filter(
-		entry => !!entry.isArchived === isArchivedView,
-	)
+	const viewEntries = isLoan
+		? entriesData.filter(entry => !!entry.isArchived === isArchivedView)
+		: entriesData
 
 	const loansForCount = isLoan
 		? viewEntries.filter(entry => !entry.isAgainst).length

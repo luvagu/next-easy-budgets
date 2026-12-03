@@ -29,6 +29,7 @@ import { ENTRY_TYPES, FormItemType } from '@/constants/types'
 import { createExpense } from '@/features/budgets/actions/budgets'
 import { createInstallment } from '@/features/loans/actions/loans'
 import { getEntryItemSchema } from '@/features/shared/schemas/entries'
+import type { LoanLike } from '@/lib/entryStatus'
 import { EntryItemFields } from './forms/EntryItemFields'
 
 type ItemFormValues = z.infer<ReturnType<typeof getEntryItemSchema>>
@@ -48,12 +49,14 @@ export function AddItemSheetProvider({
 	entryItem,
 	parentId,
 	remaining,
+	loan,
 	children,
 }: {
 	entryItem: FormItemType
 	parentId: string
 	/** Debt still to pay (loans) or quota still available (budgets). */
 	remaining: number
+	loan?: LoanLike
 	children: ReactNode
 }) {
 	const t = useTranslations('forms')
@@ -142,6 +145,7 @@ export function AddItemSheetProvider({
 								form={form}
 								entryItem={entryItem}
 								remaining={remaining}
+								loan={loan}
 							/>
 							<SheetFooter className='mt-auto flex-col gap-2 p-0 sm:flex-row sm:justify-end'>
 								<Button

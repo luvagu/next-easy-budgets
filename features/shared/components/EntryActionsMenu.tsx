@@ -21,7 +21,6 @@ import {
 	TABS,
 } from '@/constants/types'
 import { cn, isLoanPaid } from '@/lib/utils'
-import { archiveBudget } from '@/features/budgets/actions/budgets'
 import { archiveLoan } from '@/features/loans/actions/loans'
 import { DeleteEntryAlertDialog } from './DeleteEntryAlertDialog'
 
@@ -44,9 +43,9 @@ export function EntryActionsMenu({
 	const isLoan = type === ENTRY_TYPES.LOAN
 	const item = isLoan ? ENTRY_TYPES.INSTALLMENT : ENTRY_TYPES.EXPENSE
 
-	// Budgets can always be archived; loans only once fully paid (the server
+	// Archiving is for loans only, and only once fully paid (the server
 	// enforces the same rule).
-	const canArchive = !isArchived && (!isLoan || isLoanPaid(entryData))
+	const canArchive = isLoan && !isArchived && isLoanPaid(entryData)
 
 	const [isArchivePending, startArchiveTransition] = useTransition()
 
@@ -54,9 +53,7 @@ export function EntryActionsMenu({
 		const nextArchived = !isArchived
 
 		startArchiveTransition(async () => {
-			const response = isLoan
-				? await archiveLoan(id, nextArchived)
-				: await archiveBudget(id, nextArchived)
+			const response = await archiveLoan(id, nextArchived)
 
 			if (response.error) {
 				toast.error(response.message, { description: response.reason })
@@ -99,7 +96,7 @@ export function EntryActionsMenu({
 						</Link>
 					</DropdownMenuItem>
 					<DropdownMenuSeparator />
-					{(canArchive || isArchived) && (
+					{isLoan && (canArchive || isArchived) && (
 						<DropdownMenuItem
 							disabled={isArchivePending}
 							onSelect={onToggleArchive}
@@ -114,7 +111,7 @@ export function EntryActionsMenu({
 					</AlertDialogTrigger>
 				</DropdownMenuContent>
 			</DropdownMenu>
-			<DeleteEntryAlertDialog type={type} id={id} />
+			<DeleteEntryAlertDialog type={type} id={id} name={name} />
 		</AlertDialog>
 	)
 }

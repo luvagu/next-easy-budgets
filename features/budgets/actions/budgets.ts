@@ -11,7 +11,6 @@ import { z } from 'zod'
 import {
 	createBudget as createBudgetDB,
 	deleteBudget as deleteBudgetDB,
-	setBudgetArchived as setBudgetArchivedDB,
 	updateBudget as updateBudgetDB,
 	createExpense as createExpenseDB,
 	deleteExpense as deleteExpenseDB,
@@ -120,35 +119,6 @@ export async function deleteBudget(id: string) {
 	return {
 		error: !isSuccess,
 		message: isSuccess ? t('success_deleting_budget') : errorMessage,
-	}
-}
-
-export async function archiveBudget(
-	id: string,
-	isArchived: boolean,
-): Promise<{ error: boolean; message: string; reason?: string }> {
-	const { userId } = await auth()
-	const t = await getTranslations('server_messages')
-
-	const errorMessage = t(
-		isArchived ? 'error_archiving_budget' : 'error_unarchiving_budget',
-	)
-
-	if (userId == null || typeof isArchived !== 'boolean') {
-		return { error: true, message: errorMessage }
-	}
-
-	const isSuccess = await setBudgetArchivedDB({ id, userId, isArchived })
-
-	return {
-		error: !isSuccess,
-		message: isSuccess
-			? t(
-					isArchived
-						? 'success_archiving_budget'
-						: 'success_unarchiving_budget',
-				)
-			: errorMessage,
 	}
 }
 

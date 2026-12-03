@@ -8,6 +8,7 @@ import {
 	boolean,
 	real,
 	date,
+	integer,
 } from 'drizzle-orm/pg-core'
 import { createdAt, id, updatedAt } from '../schemaHelpers'
 
@@ -23,7 +24,16 @@ export const LoansTable = pgTable(
 		isArchived: boolean('is_archived').notNull().default(false),
 		installmensTotal: real('installmens_total').default(0),
 		dueAmount: real('due_amount').default(0),
+		/** Next installment due (moves on its own for a recurring schedule). */
 		dueDate: date('due_date', { mode: 'string' }),
+		/** "Pay off by": the date the whole loan should be settled. */
+		settlementDate: date('settlement_date', { mode: 'string' }),
+		scheduleType: text('schedule_type')
+			.$type<'none' | 'monthly' | 'interval'>()
+			.notNull()
+			.default('none'),
+		/** Day of the month (monthly) or number of days (interval). */
+		scheduleValue: integer('schedule_value'),
 		createdAt,
 		updatedAt,
 	},

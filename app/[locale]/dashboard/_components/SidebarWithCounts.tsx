@@ -24,7 +24,7 @@ export async function SidebarWithCounts() {
 	return (
 		<AppSidebar
 			counts={{
-				budgets: budgets.filter(budget => !budget.isArchived).length,
+				budgets: budgets.length,
 				loans: loans.filter(loan => !loan.isArchived).length,
 				todos: todos.length,
 				inventory,

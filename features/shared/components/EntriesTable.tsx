@@ -23,6 +23,7 @@ import { Link } from '@/i18n/navigation'
 import {
 	CARD_ACCENT_COLORS,
 	getEntryStatus,
+	getLoanDisplayDate,
 	getProgressPercent,
 	STATUS_STYLES,
 } from '@/lib/entryStatus'
@@ -88,8 +89,9 @@ export function EntriesTable({
 						const remaining =
 							(isLoan ? entry.dueAmount : entry.availableQuota) ?? 0
 						const percent = getProgressPercent(done, total)
-						const showDue =
-							isLoan && !isLoanPaid(entry) && entry.dueDate != null
+						const displayDate =
+							isLoan && !isLoanPaid(entry) ? getLoanDisplayDate(entry) : null
+						const showDue = displayDate != null
 
 						return (
 							<TableRow key={entry.id}>
@@ -161,15 +163,12 @@ export function EntriesTable({
 												: 'text-muted-foreground',
 										)}
 									>
-										{showDue
-											? format.dateTime(
-													parseDateString(entry.dueDate as string),
-													{
-														year: 'numeric',
-														month: 'short',
-														day: 'numeric',
-													},
-												)
+										{displayDate
+											? format.dateTime(parseDateString(displayDate.date), {
+													year: 'numeric',
+													month: 'short',
+													day: 'numeric',
+												})
 											: '—'}
 									</TableCell>
 								)}

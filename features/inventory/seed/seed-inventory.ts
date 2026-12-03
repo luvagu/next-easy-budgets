@@ -187,6 +187,7 @@ async function seed() {
 			bgColor: 'emerald',
 			isAgainst: false,
 			dueDate: toDateString(dueDate),
+			settlementDate: toDateString(dueDate),
 		})
 		.returning()
 

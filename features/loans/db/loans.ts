@@ -13,6 +13,7 @@ import { cacheTag } from 'next/cache'
 import { BatchItem } from 'drizzle-orm/batch'
 import { INVOICE_NUM_PREFIX } from '@/features/inventory/constants/constants'
 import { isLoanPaid, normalizeEntryName } from '@/lib/utils'
+import { initialDueDate, nextDueDate, type LoanSchedule } from '@/lib/dates'
 
 export async function createLoan(data: typeof LoansTable.$inferInsert) {
 	let name = data.name
@@ -20,9 +21,25 @@ export async function createLoan(data: typeof LoansTable.$inferInsert) {
 		? name
 		: normalizeEntryName(name)
 
+	const schedule: LoanSchedule = {
+		scheduleType: data.scheduleType ?? 'none',
+		scheduleValue:
+			data.scheduleType === 'none' ? null : (data.scheduleValue ?? null),
+	}
+
+	// `dueDate` is the next installment due: worked out from the schedule (for
+	// a loan without one it is the pay off date).
+	const dueDate =
+		schedule.scheduleType === 'none'
+			? (data.settlementDate ?? data.dueDate ?? null)
+			: initialDueDate(schedule, {
+					firstDue: data.dueDate,
+					settlementDate: data.settlementDate,
+				})
+
 	const [newLoan] = await db
 		.insert(LoansTable)
-		.values({ ...data, name, dueAmount: data.totalDebt })
+		.values({ ...data, ...schedule, dueDate, name, dueAmount: data.totalDebt })
 		.returning({ id: LoansTable.id, userId: LoansTable.clerkUserId })
 
 	revalidateLoansCache(newLoan)
@@ -42,9 +59,11 @@ export async function updateLoan(
 			: normalizeEntryName(name)
 	}
 
+	const scheduleChanges = await getScheduleChanges(data, { id, userId })
+
 	const { rowCount } = await db
 		.update(LoansTable)
-		.set({ ...data, ...(name && { name }) })
+		.set({ ...data, ...scheduleChanges, ...(name && { name }) })
 		.where(and(eq(LoansTable.clerkUserId, userId), eq(LoansTable.id, id)))
 
 	const isSuccess = rowCount > 0
@@ -57,6 +76,72 @@ export async function updateLoan(
 	}
 
 	return isSuccess
+}
+
+/**
+ * Schedule columns to save with an edit. The due date only moves when the
+ * schedule (or the first date of an "every N days" one) was changed: saving
+ * other fields never resets the date an installment advanced.
+ */
+async function getScheduleChanges(
+	data: Partial<typeof LoansTable.$inferInsert>,
+	{ id, userId }: { id: string; userId: string },
+) {
+	if (data.scheduleType === undefined) return {}
+
+	const current = await db.query.LoansTable.findFirst({
+		columns: {
+			dueDate: true,
+			settlementDate: true,
+			scheduleType: true,
+			scheduleValue: true,
+			totalDebt: true,
+			installmensTotal: true,
+		},
+		where: and(eq(LoansTable.clerkUserId, userId), eq(LoansTable.id, id)),
+	})
+
+	if (current == null) return {}
+
+	const schedule: LoanSchedule = {
+		scheduleType: data.scheduleType,
+		scheduleValue:
+			data.scheduleType === 'none' ? null : (data.scheduleValue ?? null),
+	}
+	const settlementDate =
+		data.settlementDate === undefined
+			? current.settlementDate
+			: data.settlementDate
+
+	if (schedule.scheduleType === 'none') {
+		return { ...schedule, dueDate: settlementDate }
+	}
+
+	const isPaid = isLoanPaid({
+		installmensTotal: current.installmensTotal,
+		totalDebt: data.totalDebt ?? current.totalDebt,
+	})
+	const isRescheduled =
+		current.scheduleType !== schedule.scheduleType ||
+		current.scheduleValue !== schedule.scheduleValue ||
+		(schedule.scheduleType === 'interval' &&
+			data.dueDate != null &&
+			data.dueDate !== current.dueDate)
+
+	let dueDate = current.dueDate
+
+	if (isPaid) {
+		dueDate = null
+	} else if (isRescheduled || dueDate == null) {
+		dueDate = initialDueDate(schedule, {
+			firstDue: data.dueDate,
+			settlementDate,
+		})
+	} else if (settlementDate != null && dueDate > settlementDate) {
+		dueDate = settlementDate
+	}
+
+	return { ...schedule, dueDate }
 }
 
 export async function deleteLoan({
@@ -140,6 +225,9 @@ export async function getLoan({ id, userId }: { id: string; userId: string }) {
 			installmensTotal: true,
 			dueAmount: true,
 			dueDate: true,
+			settlementDate: true,
+			scheduleType: true,
+			scheduleValue: true,
 			isAgainst: true,
 			isArchived: true,
 		},
@@ -202,6 +290,7 @@ export async function createInstallment(
 			parentId: newInstallment.parentId,
 			userId,
 			installmenId: newInstallment.id,
+			advanceDueDate: true,
 		})
 	}
 }
@@ -338,10 +427,13 @@ export async function recalculateLoanTotals({
 	parentId,
 	userId,
 	installmenId,
+	advanceDueDate = false,
 }: {
 	parentId: string
 	userId: string
 	installmenId?: string
+	/** An installment was just added: move the next due date along. */
+	advanceDueDate?: boolean
 }) {
 	try {
 		// 1. Recalculate installmentsTotal for the parent loan
@@ -352,9 +444,15 @@ export async function recalculateLoanTotals({
 
 		const installmensTotal = Number(total) ?? 0
 
-		// 2. Get the loan's totalDebt
+		// 2. Get the loan's totalDebt and schedule
 		const [loan] = await db
-			.select({ totalDebt: LoansTable.totalDebt })
+			.select({
+				totalDebt: LoansTable.totalDebt,
+				dueDate: LoansTable.dueDate,
+				settlementDate: LoansTable.settlementDate,
+				scheduleType: LoansTable.scheduleType,
+				scheduleValue: LoansTable.scheduleValue,
+			})
 			.from(LoansTable)
 			.where(
 				and(eq(LoansTable.clerkUserId, userId), eq(LoansTable.id, parentId)),
@@ -369,6 +467,28 @@ export async function recalculateLoanTotals({
 			totalDebt: loan?.totalDebt,
 		})
 
+		// The next installment due: cleared once the loan is paid off, moved to the
+		// next date of a recurring schedule when an installment was added, and
+		// restored when a paid loan is no longer paid (an installment was removed).
+		const schedule: LoanSchedule = {
+			scheduleType: loan?.scheduleType ?? 'none',
+			scheduleValue: loan?.scheduleValue ?? null,
+		}
+		const isRecurring = schedule.scheduleType !== 'none'
+		let dueDate: string | null | undefined
+
+		if (isRecurring && isStillPaid) {
+			dueDate = null
+		} else if (isRecurring && advanceDueDate) {
+			dueDate = nextDueDate(schedule, loan?.dueDate ?? null, {
+				settlementDate: loan?.settlementDate,
+			})
+		} else if (isRecurring && loan?.dueDate == null) {
+			dueDate = initialDueDate(schedule, {
+				settlementDate: loan?.settlementDate,
+			})
+		}
+
 		// 3. Update the loan
 		await db
 			.update(LoansTable)
@@ -376,6 +496,7 @@ export async function recalculateLoanTotals({
 				installmensTotal,
 				dueAmount,
 				...(!isStillPaid && { isArchived: false }),
+				...(dueDate !== undefined && { dueDate }),
 			})
 			.where(
 				and(eq(LoansTable.clerkUserId, userId), eq(LoansTable.id, parentId)),

@@ -29,6 +29,13 @@
       "when": 1796322761666,
       "tag": "0003_todos_recurring_links",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796333340472,
+      "tag": "0004_loan_schedule",
+      "breakpoints": true
     }
   ]
 }
