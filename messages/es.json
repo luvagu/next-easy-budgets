@@ -335,6 +335,7 @@
 		"label_filters": "Filtrar y ordenar",
 		"label_card_actions": "Acciones de {name}",
 		"nav_label": "Secciones del tablero",
+		"label_nav_count": "{count, plural, one {# elemento} other {# elementos}}",
 		"label_toggle_sidebar": "Mostrar u ocultar la barra lateral",
 		"label_back_to_list": "Volver a {entries}",
 		"label_items_search": "Buscar {items}",
