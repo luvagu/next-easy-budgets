@@ -10,6 +10,7 @@ import { z } from 'zod'
 import { getTranslations } from 'next-intl/server'
 import {
 	createTodo as createTodoDB,
+	createTodos as createTodosDB,
 	updateTodo as updateTodoDB,
 	deleteTodo as deleteTodoDB,
 	setTodosCompleted as setTodosCompletedDB,
@@ -20,6 +21,11 @@ import {
 	type TodoSnapshotRow,
 } from '@/features/todos/db/todos'
 import { isPostgresError } from '@/lib/utils'
+import {
+	MAX_PASTED_TASKS,
+	MAX_TASK_NAME,
+	MIN_TASK_NAME,
+} from '@/features/todos/lib/paste'
 
 const AddTodoSchema = getAddTodoSchema()
 
@@ -71,6 +77,33 @@ export async function createTodo(
 			error: true,
 			message,
 		}
+	}
+}
+
+const NamesSchema = z
+	.array(z.string().trim().min(MIN_TASK_NAME).max(MAX_TASK_NAME))
+	.min(1)
+	.max(MAX_PASTED_TASKS)
+
+/** Adds several tasks at once (a pasted list). */
+export async function createTodos(
+	names: string[],
+): Promise<{ error: boolean; message: string; count: number }> {
+	const { userId } = await auth()
+	const t = await getTranslations('server_messages')
+	const errorMessage = t('error_creating_todo')
+	const parsed = NamesSchema.safeParse(names)
+
+	if (!parsed.success || userId == null) {
+		return { error: true, message: errorMessage, count: 0 }
+	}
+
+	const count = await createTodosDB(parsed.data, userId)
+
+	return {
+		error: count === 0,
+		message: count > 0 ? t('success_saving_todos', { count }) : errorMessage,
+		count,
 	}
 }
 

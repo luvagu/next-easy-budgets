@@ -71,12 +71,15 @@ import { getAddTodoSchema } from '@/features/shared/schemas/entries'
 import { normalizeSearch } from '@/lib/entryStatus'
 import { parseDateString } from '@/lib/dates'
 import { cn } from '@/lib/utils'
+import { PasteTasksDialog } from './PasteTasksDialog'
 import { TodoDetailsSheet } from './TodoDetailsSheet'
+import { isMultiLine, parsePastedTasks, type PastedTasks } from '../lib/paste'
 import { getDueStatus, PRIORITY_RANK, type DueStatus } from '../lib/due'
 import type { Todo, TodoDetails } from '../lib/types'
 import {
 	clearCompletedTodos,
 	createTodo,
+	createTodos,
 	deleteTodos,
 	moveTodo,
 	restoreTodos,
@@ -165,6 +168,9 @@ export function TodosClient({ todosLis }: { todosLis: Todo[] }) {
 	const [voiceEnabled, setVoiceEnabled] = useState(false)
 	const recognitionRef = useRef<SpeechRecognition | null>(null)
 	const tempCounter = useRef(0)
+	const composerRef = useRef<HTMLInputElement | null>(null)
+	const searchRef = useRef<HTMLInputElement | null>(null)
+	const [pasted, setPasted] = useState<PastedTasks | null>(null)
 
 	const [filter, setFilter] = useState<Filter>('all')
 	const [search, setSearch] = useState('')
@@ -221,6 +227,40 @@ export function TodosClient({ todosLis }: { todosLis: Todo[] }) {
 				// Give the text back so nothing typed is lost
 				form.setValue('name', name)
 			}
+		})
+	}
+
+	/** Pasted list: one task per line, at the top in the order pasted. */
+	function addPasted(names: string[]) {
+		setPasted(null)
+		if (names.length === 0) return
+
+		const stamp = new Date()
+		const top = Math.min(0, ...todos.map(todo => todo.position))
+
+		startTransition(async () => {
+			names.forEach((name, index) => {
+				tempCounter.current += 1
+				applyOptimistic({
+					type: 'add',
+					todo: {
+						id: `tmp-${tempCounter.current}`,
+						name,
+						completed: false,
+						dueDate: null,
+						priority: 'medium',
+						notes: null,
+						completedAt: null,
+						position: top - names.length + index,
+						createdAt: stamp,
+						updatedAt: stamp,
+					},
+				})
+			})
+			const { error, message } = await createTodos(names)
+
+			if (error) toast.error(message)
+			else toast.success(message)
 		})
 	}
 
@@ -444,6 +484,32 @@ export function TodosClient({ todosLis }: { todosLis: Todo[] }) {
 				?.focus()
 		}
 	}, [focusMove, todos])
+
+	// Shortcuts (outside fields and dialogs): n adds a task, / searches
+	useEffect(() => {
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (event.metaKey || event.ctrlKey || event.altKey) return
+			const key = event.key.toLowerCase()
+			if (key !== 'n' && key !== '/') return
+
+			const target = event.target
+			if (
+				target instanceof Element &&
+				target.closest(
+					'input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="dialog"], [role="alertdialog"]',
+				)
+			) {
+				return
+			}
+
+			const input = key === 'n' ? composerRef.current : searchRef.current
+			if (input == null || input.disabled) return
+			event.preventDefault()
+			input.focus()
+		}
+		document.addEventListener('keydown', onKeyDown)
+		return () => document.removeEventListener('keydown', onKeyDown)
+	}, [])
 
 	// ─── Voice input (unchanged behaviour) ──────────────────────
 
@@ -794,6 +860,18 @@ export function TodosClient({ todosLis }: { todosLis: Todo[] }) {
 										<InputGroup className='bg-background'>
 											<InputGroupInput
 												{...field}
+												ref={element => {
+													field.ref(element)
+													composerRef.current = element
+												}}
+												onPaste={event => {
+													const text = event.clipboardData.getData('text')
+													if (!isMultiLine(text)) return
+													// A pasted list: offer one task per line
+													event.preventDefault()
+													setPasted(parsePastedTasks(text))
+												}}
+												aria-keyshortcuts='n'
 												aria-label={t('label_add_task')}
 												aria-invalid={fieldState.invalid}
 												aria-describedby={
@@ -809,6 +887,14 @@ export function TodosClient({ todosLis }: { todosLis: Todo[] }) {
 												autoComplete='off'
 											/>
 											<InputGroupAddon align='inline-end'>
+												{field.value === '' && (
+													<kbd
+														aria-hidden
+														className='pointer-events-none hidden h-5 items-center rounded border bg-muted px-1.5 font-mono text-xs text-muted-foreground md:inline-flex'
+													>
+														n
+													</kbd>
+												)}
 												<Tooltip>
 													<TooltipTrigger asChild>
 														<InputGroupButton
@@ -907,13 +993,23 @@ export function TodosClient({ todosLis }: { todosLis: Todo[] }) {
 								className='absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground'
 							/>
 							<Input
+								ref={searchRef}
 								type='search'
+								aria-keyshortcuts='/'
 								value={search}
 								onChange={e => setSearch(e.target.value)}
 								aria-label={t('label_search')}
 								placeholder={t('placeholder_search')}
 								className='h-9 bg-background pl-8'
 							/>
+							{search === '' && (
+								<kbd
+									aria-hidden
+									className='pointer-events-none absolute top-1/2 right-2 hidden h-5 -translate-y-1/2 items-center rounded border bg-muted px-1.5 font-mono text-xs text-muted-foreground md:inline-flex'
+								>
+									/
+								</kbd>
+							)}
 						</div>
 						<Select
 							value={sort}
@@ -1078,6 +1174,15 @@ export function TodosClient({ todosLis }: { todosLis: Todo[] }) {
 					)}
 				</>
 			)}
+
+			<PasteTasksDialog
+				pasted={pasted}
+				onCancel={() => {
+					setPasted(null)
+					composerRef.current?.focus()
+				}}
+				onConfirm={addPasted}
+			/>
 
 			<TodoDetailsSheet
 				todo={detailsTodo}
