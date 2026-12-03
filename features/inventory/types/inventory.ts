@@ -40,6 +40,29 @@ export type DashboardStats = {
 	}[]
 }
 
+export type InventoryInsights = {
+	sales: {
+		/** One entry per UTC day, oldest first (zero when nothing sold). */
+		days: { date: string; revenue: number; profit: number }[]
+		revenue: number
+		profit: number
+	}
+	/** Realised margin per category over all sales, best profit first. */
+	categories: {
+		name: string
+		revenue: number
+		profit: number
+		marginPct: number
+	}[]
+	/** In stock but not sold for `days` days. */
+	deadStock: {
+		days: number
+		count: number
+		tiedUsd: number
+		items: { id: string; name: string; stockQty: number; tiedUsd: number }[]
+	}
+}
+
 export type BulkUploadRowResolution =
 	| { action: 'create' }
 	| { action: 'merge'; mergeWithItemId: string }

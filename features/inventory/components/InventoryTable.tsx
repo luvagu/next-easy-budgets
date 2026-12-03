@@ -37,6 +37,7 @@ import { DataTablePagination } from './data-table/DataTablePagination'
 import { DataTableToolbar } from './data-table/DataTableToolbar'
 import { InventoryHeader } from './InventoryHeader'
 import { InventoryStats } from './InventoryStats'
+import { InventoryInsights } from './InventoryInsights'
 import { BulkBar } from './BulkBar'
 import { DeleteItemsDialog } from './DeleteItemsDialog'
 import { SaleBottomBar } from './SaleBottomBar'
@@ -64,6 +65,7 @@ import type {
 	DashboardStats,
 	InventoryCategory,
 	InventoryItemWithCategory,
+	InventoryInsights as InventoryInsightsData,
 } from '../types/inventory'
 
 type Tab = 'all' | 'low' | 'out' | 'sale'
@@ -117,6 +119,8 @@ interface InventoryTableProps {
 	title: string
 	/** `null` while the stats load (they must not block the table). */
 	stats: DashboardStats | null
+	/** `null` while the insights load. */
+	insights: InventoryInsightsData | null
 	exchangeRates: Record<string, number>
 	onNeedRates: () => void
 	onStatsRefresh: () => void
@@ -125,6 +129,7 @@ interface InventoryTableProps {
 export function InventoryTable({
 	title,
 	stats,
+	insights,
 	exchangeRates,
 	onNeedRates,
 	onStatsRefresh,
@@ -724,6 +729,8 @@ export function InventoryTable({
 					tableRef.current?.scrollIntoView({ block: 'start' })
 				}}
 			/>
+
+			<InventoryInsights insights={insights} />
 
 			{showAttention && (
 				<div className='flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-amber-600/40 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-[#ebbd57]/40 dark:bg-[#ebbd57]/10 dark:text-[#ebbd57]'>
