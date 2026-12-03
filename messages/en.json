@@ -257,6 +257,11 @@
 		"label_dashboard": "Dashboard",
 		"label_login": "Log In",
 		"label_logout": "Log Out",
+		"label_theme": "Theme",
+		"label_theme_light": "Light",
+		"label_theme_dark": "Dark",
+		"label_theme_system": "System",
+		"label_theme_system_current": "System ({current})",
 		"navbar_logo_guest": "Easy Budgets"
 	},
 	"dashboard": {

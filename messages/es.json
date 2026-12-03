@@ -257,6 +257,11 @@
 		"label_dashboard": "Panel",
 		"label_login": "Entrar",
 		"label_logout": "Salir",
+		"label_theme": "Tema",
+		"label_theme_light": "Claro",
+		"label_theme_dark": "Oscuro",
+		"label_theme_system": "Sistema",
+		"label_theme_system_current": "Sistema ({current})",
 		"navbar_logo_guest": "Cuentas fáciles"
 	},
 	"dashboard": {
