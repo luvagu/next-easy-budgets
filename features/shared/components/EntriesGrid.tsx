@@ -3,10 +3,8 @@
 import { useState } from 'react'
 import { useLocale, useTranslations } from 'next-intl'
 import { ArchiveIcon, SearchXIcon } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import {
 	Empty,
-	EmptyContent,
 	EmptyDescription,
 	EmptyHeader,
 	EmptyMedia,
@@ -31,9 +29,16 @@ import {
 	sortEntries,
 } from '@/lib/entryStatus'
 import { curencyFormatter } from '@/lib/utils'
+import { useLocalStorage } from '@/hooks/useLocalStorage'
 import { EntryCard } from './EntryCard'
+import { EntriesTable } from './EntriesTable'
 import { EntriesKpiRow, Kpi } from './EntriesKpiRow'
-import { EntriesToolbar, SortKey, StatusFilter } from './EntriesToolbar'
+import {
+	EntriesToolbar,
+	EntriesView,
+	SortKey,
+	StatusFilter,
+} from './EntriesToolbar'
 
 const LOAN_SORTS: SortKey[] = ['urgency', 'due', 'recent', 'name', 'amount']
 const BUDGET_SORTS: SortKey[] = ['urgency', 'recent', 'name', 'amount']
@@ -63,6 +68,8 @@ export function EntriesGrid({
 	const [search, setSearch] = useState('')
 	const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
 	const [sort, setSort] = useState<SortKey>('urgency')
+	// Remembered across visits; the grid renders until the stored value is read.
+	const [view, setView] = useLocalStorage<EntriesView>('entriesView', 'grid')
 
 	const handleLoanTypeChange = (selectedTab: LoanTypeTabs) => {
 		setLoanType(selectedTab)
@@ -233,9 +240,15 @@ export function EntriesGrid({
 				hasActiveFilters={hasActiveFilters}
 				onClearFilters={clearFilters}
 				resultsCount={visibleEntries.length}
+				view={view}
+				onViewChange={setView}
 			/>
 
-			{visibleEntries.length > 0 && (
+			{visibleEntries.length > 0 && view === 'list' && (
+				<EntriesTable type={type} entries={visibleEntries} />
+			)}
+
+			{visibleEntries.length > 0 && view === 'grid' && (
 				<div className='grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3'>
 					{visibleEntries.map(entry => (
 						<EntryCard key={entry.id} type={type} entryData={entry} />
@@ -275,13 +288,6 @@ export function EntriesGrid({
 						<EmptyTitle>{t('title_no_results')}</EmptyTitle>
 						<EmptyDescription>{t('description_no_results')}</EmptyDescription>
 					</EmptyHeader>
-					{hasActiveFilters && (
-						<EmptyContent>
-							<Button variant='outline' onClick={clearFilters}>
-								{t('label_clear_filters')}
-							</Button>
-						</EmptyContent>
-					)}
 				</Empty>
 			)}
 		</div>

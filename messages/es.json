@@ -224,7 +224,16 @@
 		"col_balance_after": "Saldo después",
 		"col_share_of_quota": "% de la cuota",
 		"title_no_items": "Aún no hay {items}",
-		"title_no_matching_items": "Ninguna coincidencia en {items}"
+		"title_no_matching_items": "Ninguna coincidencia en {items}",
+		"col_status": "Estado",
+		"col_total": "Total",
+		"col_progress": "Progreso",
+		"col_due": "Vencimiento",
+		"col_actions": "Acciones",
+		"label_view_mode": "Vista",
+		"label_view_grid": "Cuadrícula",
+		"label_view_list": "Lista",
+		"label_kpis": "Resumen"
 	},
 	"inventory": {
 		"label_add_item": "Agregar Artículo",

@@ -1,44 +1,26 @@
 'use client'
 
-import { useId, useTransition } from 'react'
+import { useId } from 'react'
 import { Link } from '@/i18n/navigation'
 import { Card } from '@/components/ui/card'
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuSeparator,
-	DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
-import { AlertDialog, AlertDialogTrigger } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
-import {
-	ArchiveIcon,
-	CalendarClockIcon,
-	EllipsisIcon,
-	PlusIcon,
-} from 'lucide-react'
+import { ArchiveIcon, CalendarClockIcon, PlusIcon } from 'lucide-react'
 import { useFormatter, useLocale, useNow, useTranslations } from 'next-intl'
-import { toast } from 'sonner'
 import {
 	ENTRY_TYPES,
 	FormEntryType,
 	SharedEntryFields,
-	TABS,
 } from '@/constants/types'
 import { cn, curencyFormatter, isLoanPaid } from '@/lib/utils'
 import {
 	CARD_ACCENT_COLORS,
-	getBudgetStatus,
-	getLoanStatus,
+	getEntryStatus,
 	getProgressPercent,
 	STATUS_STYLES,
 } from '@/lib/entryStatus'
-import { archiveBudget } from '@/features/budgets/actions/budgets'
-import { archiveLoan } from '@/features/loans/actions/loans'
-import { DeleteEntryAlertDialog } from './DeleteEntryAlertDialog'
+import { EntryActionsMenu } from './EntryActionsMenu'
 import { EntryStatusBadge } from './EntryStatusBadge'
 
 export function EntryCard({
@@ -61,7 +43,7 @@ export function EntryCard({
 	const item = isLoan ? ENTRY_TYPES.INSTALLMENT : ENTRY_TYPES.EXPENSE
 	const isPaid = isLoan && isLoanPaid(entryData)
 
-	const status = isLoan ? getLoanStatus(entryData) : getBudgetStatus(entryData)
+	const status = getEntryStatus(type, entryData)
 	const accent = CARD_ACCENT_COLORS[bgColor] ?? CARD_ACCENT_COLORS.white
 
 	const total = (isLoan ? entryData.totalDebt : entryData.totalQuota) ?? 0
@@ -73,29 +55,8 @@ export function EntryCard({
 
 	const money = (value: number) => curencyFormatter(value, locale)
 
-	// Budgets can always be archived; loans only once fully paid (the server
-	// enforces the same rule).
-	const canArchive = !isArchived && (!isLoan || isPaid)
 	// Nothing to add to a settled or archived entry.
 	const canQuickAdd = !isArchived && !isPaid
-
-	const [isArchivePending, startArchiveTransition] = useTransition()
-
-	const onToggleArchive = () => {
-		const nextArchived = !isArchived
-
-		startArchiveTransition(async () => {
-			const response = isLoan
-				? await archiveLoan(id, nextArchived)
-				: await archiveBudget(id, nextArchived)
-
-			if (response.error) {
-				toast.error(response.message, { description: response.reason })
-			} else {
-				toast.success(response.message)
-			}
-		})
-	}
 
 	const dueDateText =
 		isLoan && !isPaid && dueDate
@@ -154,57 +115,11 @@ export function EntryCard({
 							</div>
 						</div>
 
-						<AlertDialog>
-							<DropdownMenu>
-								<DropdownMenuTrigger asChild>
-									<Button
-										variant='outline'
-										className='relative z-10 size-8 shrink-0 p-0'
-									>
-										<span className='sr-only'>
-											{t('label_card_actions', { name })}
-										</span>
-										<EllipsisIcon className='size-4' />
-									</Button>
-								</DropdownMenuTrigger>
-								<DropdownMenuContent align='end'>
-									<DropdownMenuItem asChild>
-										<Link href={`/dashboard/${type}/${id}/edit`}>
-											{t('label_edit')}
-										</Link>
-									</DropdownMenuItem>
-									<DropdownMenuItem asChild>
-										<Link
-											href={`/dashboard/${type}/${id}/edit?tab=${TABS.ITEMS}`}
-										>
-											{t('label_view_items', {
-												items: common(`label_${item}`, { count: 0 }),
-											})}
-										</Link>
-									</DropdownMenuItem>
-									<DropdownMenuItem asChild>
-										<Link href={`/dashboard/${type}/${id}/${item}/new`}>
-											{addLabel}
-										</Link>
-									</DropdownMenuItem>
-									<DropdownMenuSeparator />
-									{(canArchive || isArchived) && (
-										<DropdownMenuItem
-											disabled={isArchivePending}
-											onSelect={onToggleArchive}
-										>
-											{isArchived ? t('label_unarchive') : t('label_archive')}
-										</DropdownMenuItem>
-									)}
-									<AlertDialogTrigger asChild>
-										<DropdownMenuItem variant='destructive'>
-											{t('label_delete')}
-										</DropdownMenuItem>
-									</AlertDialogTrigger>
-								</DropdownMenuContent>
-							</DropdownMenu>
-							<DeleteEntryAlertDialog type={type} id={id} />
-						</AlertDialog>
+						<EntryActionsMenu
+							type={type}
+							entryData={entryData}
+							className='relative z-10'
+						/>
 					</div>
 
 					<div>

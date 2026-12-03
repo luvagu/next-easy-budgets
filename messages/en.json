@@ -224,7 +224,16 @@
 		"col_balance_after": "Balance after",
 		"col_share_of_quota": "% of quota",
 		"title_no_items": "No {items} yet",
-		"title_no_matching_items": "No {items} match your search"
+		"title_no_matching_items": "No {items} match your search",
+		"col_status": "Status",
+		"col_total": "Total",
+		"col_progress": "Progress",
+		"col_due": "Due",
+		"col_actions": "Actions",
+		"label_view_mode": "Layout",
+		"label_view_grid": "Grid",
+		"label_view_list": "List",
+		"label_kpis": "Summary"
 	},
 	"inventory": {
 		"label_add_item": "Add Item",

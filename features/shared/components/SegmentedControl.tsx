@@ -9,6 +9,8 @@ export type SegmentedOption<T extends string> = {
 	label: string
 	icon?: ReactNode
 	count?: number
+	/** Icon-only button: the label stays available to screen readers. */
+	hideLabel?: boolean
 }
 
 /**
@@ -46,7 +48,9 @@ export function SegmentedControl<T extends string>({
 					className='inline-flex h-8 items-center gap-1.5 rounded-sm px-2.5 text-sm font-medium whitespace-nowrap text-foreground/70 outline-none transition-colors hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-xs motion-reduce:transition-none dark:aria-pressed:bg-input/50 [&_svg]:size-4 [&_svg]:shrink-0'
 				>
 					{option.icon}
-					{option.label}
+					<span className={option.hideLabel ? 'sr-only' : undefined}>
+						{option.label}
+					</span>
 					{option.count != null && (
 						<Badge
 							variant='outline'
