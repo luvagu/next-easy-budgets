@@ -1,6 +1,6 @@
 import { db } from '@/drizzle/db'
 import { InstallmentsTable, LoansTable } from '@/drizzle/schema'
-import { and, eq, sum } from 'drizzle-orm'
+import { and, eq, sql, sum } from 'drizzle-orm'
 import {
 	getLoanIdTag,
 	getLoanInstallmentsTag,
@@ -12,7 +12,7 @@ import {
 import { cacheTag } from 'next/cache'
 import { BatchItem } from 'drizzle-orm/batch'
 import { INVOICE_NUM_PREFIX } from '@/features/inventory/constants/constants'
-import { normalizeEntryName } from '@/lib/utils'
+import { isLoanPaid, normalizeEntryName } from '@/lib/utils'
 
 export async function createLoan(data: typeof LoansTable.$inferInsert) {
 	let name = data.name
@@ -80,6 +80,50 @@ export async function deleteLoan({
 	}
 
 	return isDeleted
+}
+
+/**
+ * Archive or unarchive a loan. Only fully paid loans can be archived (enforced
+ * here, not just in the UI). `updatedAt` is kept as-is so archiving does not
+ * reorder the dashboard cards.
+ */
+export async function setLoanArchived({
+	id,
+	userId,
+	isArchived,
+}: {
+	id: string
+	userId: string
+	isArchived: boolean
+}): Promise<{ ok: true } | { ok: false; reason: 'not_found' | 'not_paid' }> {
+	const isFullyPaid = sql`${LoansTable.installmensTotal} >= ${LoansTable.totalDebt} and ${LoansTable.totalDebt} > 0`
+
+	const { rowCount } = await db
+		.update(LoansTable)
+		.set({ isArchived, updatedAt: LoansTable.updatedAt })
+		.where(
+			and(
+				eq(LoansTable.id, id),
+				eq(LoansTable.clerkUserId, userId),
+				...(isArchived ? [isFullyPaid] : []),
+			),
+		)
+
+	if (rowCount > 0) {
+		revalidateLoansCache({ id, userId })
+		return { ok: true }
+	}
+
+	if (isArchived) {
+		const [loan] = await db
+			.select({ id: LoansTable.id })
+			.from(LoansTable)
+			.where(and(eq(LoansTable.id, id), eq(LoansTable.clerkUserId, userId)))
+
+		if (loan != null) return { ok: false, reason: 'not_paid' }
+	}
+
+	return { ok: false, reason: 'not_found' }
 }
 
 export async function getLoan({ id, userId }: { id: string; userId: string }) {
@@ -346,12 +390,20 @@ export async function recalculateLoanTotals({
 
 		const dueAmount = (loan?.totalDebt ?? 0) - installmensTotal
 
+		// A loan that is no longer fully paid cannot stay archived: return it to
+		// the active board so its balance counts in the dashboard totals again.
+		const isStillPaid = isLoanPaid({
+			installmensTotal,
+			totalDebt: loan?.totalDebt,
+		})
+
 		// 3. Update the loan
 		await db
 			.update(LoansTable)
 			.set({
 				installmensTotal,
 				dueAmount,
+				...(!isStillPaid && { isArchived: false }),
 			})
 			.where(
 				and(eq(LoansTable.clerkUserId, userId), eq(LoansTable.id, parentId)),

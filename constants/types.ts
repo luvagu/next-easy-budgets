@@ -114,6 +114,7 @@ export type SharedEntryFields = {
 	dueDate?: Date | null
 	amount?: number | null
 	bgColor: CardBgColors
+	isArchived?: boolean
 	createdAt?: Date
 	updatedAt?: Date
 }
@@ -126,6 +127,7 @@ export type BudgetEntryFields = {
 	availableQuota?: number | null
 	amount?: number | null
 	bgColor: CardBgColors
+	isArchived?: boolean
 	createdAt?: Date
 	updatedAt?: Date
 }
@@ -139,6 +141,7 @@ export type LoanEntryFields = {
 	dueAmount?: number | null
 	dueDate?: Date | null
 	bgColor: CardBgColors
+	isArchived?: boolean
 	createdAt?: Date
 	updatedAt?: Date
 }

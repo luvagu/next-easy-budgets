@@ -20,6 +20,7 @@ export const LoansTable = pgTable(
 		totalDebt: real('total_debt').notNull(),
 		bgColor: text('bg_color').$type<CardBgColors>().notNull(),
 		isAgainst: boolean('is_against').notNull(),
+		isArchived: boolean('is_archived').notNull().default(false),
 		installmensTotal: real('installmens_total').default(0),
 		dueAmount: real('due_amount').default(0),
 		dueDate: date('due_date', { mode: 'date' }),

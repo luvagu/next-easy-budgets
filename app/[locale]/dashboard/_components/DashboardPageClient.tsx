@@ -15,7 +15,6 @@ import {
 	UserSettings,
 } from '@/constants/types'
 import { useLocalStorage } from '@/hooks/useLocalStorage'
-import { getBudgetsSummary, getLoansSummary } from '@/lib/utils'
 import { InventoryClient } from '@/features/inventory/components/InventoryClient'
 
 export function DashboardPageClient({
@@ -34,6 +33,11 @@ export function DashboardPageClient({
 			selectedLoanTypeTab: TABS.FOR,
 		},
 	)
+
+	// Archived entries are reachable from the grid's Active | Archived toggle, so
+	// tab badges only count active ones.
+	const activeBudgetsCount = budgets.filter(budget => !budget.isArchived).length
+	const activeLoansCount = loans.filter(loan => !loan.isArchived).length
 
 	const params = useSearchParams()
 	const currentTab = params.get('tab') ?? settings.selectedDashboadTab
@@ -57,12 +61,12 @@ export function DashboardPageClient({
 			{
 				value: TABS.BUDGETS,
 				name: commonT('label_budget', { count: 0 }),
-				badge: budgets.length ?? 0,
+				badge: activeBudgetsCount,
 			},
 			{
 				value: TABS.LOANS,
 				name: commonT('label_loan', { count: 0 }),
-				badge: loans.length ?? 0,
+				badge: activeLoansCount,
 			},
 			{
 				value: TABS.TODOS,
@@ -82,11 +86,7 @@ export function DashboardPageClient({
 					budgets.length === 0 ? (
 						<NoEntries type={ENTRY_TYPES.BUDGET} />
 					) : (
-						<EntriesGrid
-							type={ENTRY_TYPES.BUDGET}
-							entriesData={budgets}
-							summary={getBudgetsSummary(budgets)}
-						/>
+						<EntriesGrid type={ENTRY_TYPES.BUDGET} entriesData={budgets} />
 					),
 			},
 			{
@@ -98,7 +98,6 @@ export function DashboardPageClient({
 						<EntriesGrid
 							type={ENTRY_TYPES.LOAN}
 							entriesData={loans}
-							summary={getLoansSummary(loans)}
 							selectedLoanTypeTab={settings.selectedLoanTypeTab}
 							handleSelectedLoanTypeTab={handleSelectedLoanTypeTab}
 						/>

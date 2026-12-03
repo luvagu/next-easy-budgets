@@ -11,6 +11,7 @@ import { z } from 'zod'
 import {
 	createLoan as createLoanDB,
 	deleteLoan as deleteLoanDb,
+	setLoanArchived as setLoanArchivedDB,
 	updateLoan as updateLoanDB,
 	createInstallment as createInstallmentDB,
 	deleteInstallment as deleteInstallmentDB,
@@ -114,6 +115,42 @@ export async function deleteLoan(id: string) {
 	return {
 		error: !isSuccess,
 		message: isSuccess ? t('success_deleting_loan') : errorMessage,
+	}
+}
+
+export async function archiveLoan(
+	id: string,
+	isArchived: boolean,
+): Promise<{ error: boolean; message: string; reason?: string }> {
+	const { userId } = await auth()
+	const t = await getTranslations('server_messages')
+
+	const errorMessage = t(
+		isArchived ? 'error_archiving_loan' : 'error_unarchiving_loan',
+	)
+
+	if (userId == null || typeof isArchived !== 'boolean') {
+		return { error: true, message: errorMessage }
+	}
+
+	const result = await setLoanArchivedDB({ id, userId, isArchived })
+
+	if (!result.ok) {
+		return {
+			error: true,
+			message: errorMessage,
+			reason:
+				result.reason === 'not_paid'
+					? t('error_archiving_unpaid_loan')
+					: undefined,
+		}
+	}
+
+	return {
+		error: false,
+		message: t(
+			isArchived ? 'success_archiving_loan' : 'success_unarchiving_loan',
+		),
 	}
 }
 

@@ -8,6 +8,13 @@
       "when": 1777997559280,
       "tag": "0000_fantastic_penance",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796261355082,
+      "tag": "0001_chunky_meltdown",
+      "breakpoints": true
     }
   ]
 }
