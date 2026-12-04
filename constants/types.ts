@@ -1,4 +1,5 @@
 import type { ScheduleType } from '@/lib/dates'
+import type { ScheduledInfo } from '@/lib/entryStatus'
 
 export const CARD_BG_COLORS = {
 	white: [
@@ -92,6 +93,8 @@ export type SharedEntryFields = {
 	settlementDate?: string | null
 	scheduleType?: ScheduleType
 	scheduleValue?: number | null
+	/** Loans with an amortization table: what is left to pay in it. */
+	scheduled?: ScheduledInfo | null
 	amount?: number | null
 	bgColor: CardBgColors
 	isArchived?: boolean
@@ -162,6 +165,13 @@ export type LoanEntryDetails = {
 		createdAt: Date
 		parentId: string
 		amount: number
+		/** Scheduled installment: when it is due (null: a payment outside a schedule). */
+		dueDate: string | null
+		isPaid: boolean
+		/** The day a scheduled installment was paid. */
+		paidOn: string | null
+		/** The table's date, once the due date has been edited. */
+		originalDueDate: string | null
 	}[]
 }
 
@@ -176,6 +186,8 @@ export type UpdateLoanEntry = {
 		settlementDate: string | null
 		scheduleType: ScheduleType
 		scheduleValue: number | null
+		/** Importing an amortization table is only offered while there are none. */
+		loanInstallments?: { id: string }[]
 	}
 }
 
@@ -187,7 +199,16 @@ export type CreateEntryItem = {
 export type UpdateEntryItem = {
 	entryItem: typeof ENTRY_TYPES.EXPENSE | typeof ENTRY_TYPES.INSTALLMENT
 	parentId: string
-	items: { id: string; name: string; amount: number; createdAt: Date }[]
+	items: {
+		id: string
+		name: string
+		amount: number
+		createdAt: Date
+		dueDate?: string | null
+		isPaid?: boolean
+		paidOn?: string | null
+		originalDueDate?: string | null
+	}[]
 	entries?: { id: string; name: string }[]
 }
 

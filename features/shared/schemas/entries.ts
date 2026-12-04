@@ -107,11 +107,28 @@ export const getCreateLoanEntrySchema = (
 			{ message: pastDateMessage, path: ['dueDate'] },
 		)
 
-export const getEntryItemSchema = (message = 'Required') =>
-	getGenericEntryTypes(message).pick({
+/**
+ * A name and an amount. `nameOptional` (installments) lets the name stay
+ * blank; the server then saves a default name.
+ */
+export const getEntryItemSchema = (
+	message = 'Required',
+	{ nameOptional = false }: { nameOptional?: boolean } = {},
+) => {
+	const schema = getGenericEntryTypes(message).pick({
 		name: true,
 		amount: true,
 	})
+
+	if (!nameOptional) return schema
+
+	return schema.extend({
+		name: z
+			.string()
+			.trim()
+			.refine(name => name === '' || name.length >= 3, message),
+	})
+}
 
 export const getEntryItemsSchema = (message = 'Required') =>
 	z.object({
@@ -120,6 +137,16 @@ export const getEntryItemsSchema = (message = 'Required') =>
 				id: z.string().min(1, message),
 				name: z.string().trim().min(3, message),
 				amount: z.number().positive(message),
+				// Scheduled installments (amortization table) only
+				dueDate: z
+					.string()
+					.regex(/^\d{4}-\d{2}-\d{2}$/, message)
+					.optional(),
+				paidOn: z
+					.string()
+					.regex(/^\d{4}-\d{2}-\d{2}$/, message)
+					.nullable()
+					.optional(),
 			}),
 		),
 	})

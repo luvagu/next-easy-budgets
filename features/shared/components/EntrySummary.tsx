@@ -48,7 +48,8 @@ export function EntrySummary({
 
 	const isOpenLoan = isLoan && !isLoanPaid(entryData)
 	const isScheduled =
-		entryData.scheduleType != null && entryData.scheduleType !== 'none'
+		(entryData.scheduleType != null && entryData.scheduleType !== 'none') ||
+		entryData.scheduled != null
 	// Next installment due (scheduled loans) and the pay off date
 	const nextDue = isOpenLoan && isScheduled ? entryData.dueDate : null
 	const settlementDate = isOpenLoan

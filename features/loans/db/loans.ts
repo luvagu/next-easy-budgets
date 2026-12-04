@@ -1,6 +1,6 @@
 import { db } from '@/drizzle/db'
 import { InstallmentsTable, LoansTable } from '@/drizzle/schema'
-import { and, eq, inArray, sql, sum } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm'
 import {
 	getLoanIdTag,
 	getLoanInstallmentsTag,
@@ -13,9 +13,26 @@ import { cacheTag } from 'next/cache'
 import { BatchItem } from 'drizzle-orm/batch'
 import { INVOICE_NUM_PREFIX } from '@/features/inventory/constants/constants'
 import { isLoanPaid, normalizeEntryName, PAID_TOLERANCE } from '@/lib/utils'
-import { initialDueDate, nextDueDate, type LoanSchedule } from '@/lib/dates'
+import {
+	initialDueDate,
+	nextDueDate,
+	todayDateString,
+	type LoanSchedule,
+} from '@/lib/dates'
 
-export async function createLoan(data: typeof LoansTable.$inferInsert) {
+/** One row of an imported amortization table. */
+export type ScheduledInstallment = {
+	name: string
+	amount: number
+	/** `YYYY-MM-DD` */
+	dueDate: string
+	isPaid: boolean
+}
+
+export async function createLoan(
+	data: typeof LoansTable.$inferInsert,
+	scheduled: ScheduledInstallment[] = [],
+) {
 	let name = data.name
 	name = name.startsWith(INVOICE_NUM_PREFIX) // means it belongs to inventory sales
 		? name
@@ -42,14 +59,47 @@ export async function createLoan(data: typeof LoansTable.$inferInsert) {
 		.values({ ...data, ...schedule, dueDate, name, dueAmount: data.totalDebt })
 		.returning({ id: LoansTable.id, userId: LoansTable.clerkUserId })
 
+	if (scheduled.length > 0) {
+		try {
+			await insertScheduledInstallments(newLoan.id, scheduled)
+			await recalculateLoanTotals({
+				parentId: newLoan.id,
+				userId: newLoan.userId,
+			})
+		} catch (error) {
+			// All or nothing: a loan without the table it was created from would
+			// show the wrong paid total.
+			await db.delete(LoansTable).where(eq(LoansTable.id, newLoan.id))
+
+			throw error
+		}
+	}
+
 	revalidateLoansCache(newLoan)
 
 	return newLoan
 }
 
+async function insertScheduledInstallments(
+	parentId: string,
+	scheduled: ScheduledInstallment[],
+) {
+	// One statement for the whole table
+	await db.insert(InstallmentsTable).values(
+		scheduled.map(row => ({
+			parentId,
+			name: normalizeEntryName(row.name),
+			amount: row.amount,
+			dueDate: row.dueDate,
+			isPaid: row.isPaid,
+		})),
+	)
+}
+
 export async function updateLoan(
 	data: Partial<typeof LoansTable.$inferInsert>,
 	{ id, userId }: { id: string; userId: string },
+	scheduled: ScheduledInstallment[] = [],
 ) {
 	let name = data.name
 
@@ -69,6 +119,20 @@ export async function updateLoan(
 	const isSuccess = rowCount > 0
 
 	if (isSuccess) {
+		// An amortization table can only be attached to a loan without installments
+		if (scheduled.length > 0) {
+			const existing = await db
+				.select({ id: InstallmentsTable.id })
+				.from(InstallmentsTable)
+				.where(eq(InstallmentsTable.parentId, id))
+				.limit(1)
+
+			if (existing.length === 0) {
+				await insertScheduledInstallments(id, scheduled)
+				revalidateInstallmentsCache({ id: id, parentId: id })
+			}
+		}
+
 		await recalculateLoanTotals({
 			parentId: id,
 			userId,
@@ -240,6 +304,10 @@ export async function getLoan({ id, userId }: { id: string; userId: string }) {
 					parentId: true,
 					name: true,
 					amount: true,
+					dueDate: true,
+					isPaid: true,
+					paidOn: true,
+					originalDueDate: true,
 					createdAt: true,
 				},
 				where: ({ parentId }, { eq }) => eq(parentId, id),
@@ -293,6 +361,57 @@ export async function createInstallment(
 			advanceDueDate: true,
 		})
 	}
+}
+
+/**
+ * Marks a scheduled installment paid (or scheduled again). Paying it can also
+ * correct the amount (what was really paid) and the name.
+ */
+export async function setInstallmentPaid({
+	id,
+	parentId,
+	userId,
+	isPaid,
+	paidOn,
+	amount,
+	name,
+}: {
+	id: string
+	parentId: string
+	userId: string
+	isPaid: boolean
+	/** The day it was paid (defaults to today); ignored when set back to scheduled. */
+	paidOn?: string
+	amount?: number
+	name?: string
+}) {
+	const loan = await getLoan({ id: parentId, userId })
+
+	if (loan == null) return false
+
+	const { rowCount } = await db
+		.update(InstallmentsTable)
+		.set({
+			isPaid,
+			paidOn: isPaid ? (paidOn ?? todayDateString()) : null,
+			...(amount != null && { amount }),
+			...(name && { name: normalizeEntryName(name) }),
+		})
+		.where(
+			and(
+				eq(InstallmentsTable.id, id),
+				eq(InstallmentsTable.parentId, parentId),
+				// Only rows of a schedule have a paid state to switch
+				isNotNull(InstallmentsTable.dueDate),
+			),
+		)
+
+	if (rowCount === 0) return false
+
+	revalidateInstallmentsCache({ id, parentId })
+	await recalculateLoanTotals({ parentId, userId })
+
+	return true
 }
 
 export async function deleteInstallment({
@@ -387,11 +506,22 @@ export async function updateLoanInstallments(
 				statements.push(
 					db
 						.update(InstallmentsTable)
-						.set({ ...installment, ...(name && { name }) })
+						.set({
+							...installment,
+							...(name && { name }),
+							// Keep the table's date the first time the due date moves
+							...(installment.dueDate != null && {
+								originalDueDate: sql`case when ${InstallmentsTable.dueDate} is distinct from ${installment.dueDate}::date then coalesce(${InstallmentsTable.originalDueDate}, ${InstallmentsTable.dueDate}) else ${InstallmentsTable.originalDueDate} end`,
+							}),
+						})
 						.where(
 							and(
 								eq(InstallmentsTable.id, installment.id),
 								eq(InstallmentsTable.parentId, parentId),
+								// Dates only belong to the rows of a schedule
+								installment.dueDate != null
+									? isNotNull(InstallmentsTable.dueDate)
+									: undefined,
 							),
 						),
 				)
@@ -436,13 +566,24 @@ export async function recalculateLoanTotals({
 	advanceDueDate?: boolean
 }) {
 	try {
-		// 1. Recalculate installmentsTotal for the parent loan
-		const [{ total }] = await db
-			.select({ total: sum(InstallmentsTable.amount) })
+		// 1. Recalculate installmentsTotal for the parent loan: only paid
+		// installments count (the rest are scheduled)
+		const installments = await db
+			.select({
+				amount: InstallmentsTable.amount,
+				isPaid: InstallmentsTable.isPaid,
+				dueDate: InstallmentsTable.dueDate,
+			})
 			.from(InstallmentsTable)
-			.where(and(eq(InstallmentsTable.parentId, parentId)))
+			.where(eq(InstallmentsTable.parentId, parentId))
 
-		const installmensTotal = Math.round((Number(total) || 0) * 100) / 100
+		const installmensTotal =
+			Math.round(
+				installments.reduce(
+					(total, row) => total + (row.isPaid ? row.amount : 0),
+					0,
+				) * 100,
+			) / 100
 
 		// 2. Get the loan's totalDebt and schedule
 		const [loan] = await db
@@ -478,7 +619,16 @@ export async function recalculateLoanTotals({
 		const isRecurring = schedule.scheduleType !== 'none'
 		let dueDate: string | null | undefined
 
-		if (isRecurring && isStillPaid) {
+		// Rows from an amortization table carry their own dates: the next due is
+		// the earliest one not paid yet.
+		const scheduledDates = installments.flatMap(row =>
+			row.dueDate != null && !row.isPaid ? [row.dueDate] : [],
+		)
+		const hasScheduledRows = installments.some(row => row.dueDate != null)
+
+		if (hasScheduledRows) {
+			dueDate = isStillPaid ? null : (scheduledDates.sort()[0] ?? null)
+		} else if (isRecurring && isStillPaid) {
 			dueDate = null
 		} else if (isRecurring && advanceDueDate) {
 			dueDate = nextDueDate(schedule, loan?.dueDate ?? null, {

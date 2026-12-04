@@ -24,6 +24,14 @@ export function todayDateString() {
 	return toDateString(new Date())
 }
 
+/** Whole days from `to` to `from` (negative when `from` is the earlier date). */
+export function daysBetweenDateStrings(from: string, to: string) {
+	return Math.round(
+		(parseDateString(from).getTime() - parseDateString(to).getTime()) /
+			86_400_000,
+	)
+}
+
 /** `YYYY-MM-DD` of today plus `days` (local calendar). */
 export function addDaysToToday(days: number) {
 	const date = new Date()
@@ -73,6 +81,22 @@ function clampedMonthDate(year: number, monthIndex: number, day: number) {
 	const lastDay = new Date(year, monthIndex + 1, 0).getDate()
 
 	return new Date(year, monthIndex, Math.min(day, lastDay))
+}
+
+/**
+ * `value` plus `months` calendar months, on day `day` (default: the day of
+ * `value`); a month too short for it falls on its last day.
+ */
+export function addMonthsToDate(value: string, months: number, day?: number) {
+	const start = parseDateString(value)
+
+	return toDateString(
+		clampedMonthDate(
+			start.getFullYear(),
+			start.getMonth() + months,
+			day ?? start.getDate(),
+		),
+	)
 }
 
 /**

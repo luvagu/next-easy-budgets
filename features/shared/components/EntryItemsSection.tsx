@@ -24,6 +24,7 @@ import {
 	AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -59,13 +60,21 @@ import {
 } from '@/features/budgets/actions/budgets'
 import {
 	deleteInstallments,
+	setInstallmentPaid,
 	updateLoanInstallments,
 } from '@/features/loans/actions/loans'
 import { getEntryItemsSchema } from '@/features/shared/schemas/entries'
 import { Link } from '@/i18n/navigation'
-import { normalizeSearch } from '@/lib/entryStatus'
-import { curencyFormatter } from '@/lib/utils'
+import {
+	daysBetweenDateStrings,
+	parseDateString,
+	toDateString,
+	todayDateString,
+} from '@/lib/dates'
+import { normalizeSearch, STATUS_STYLES } from '@/lib/entryStatus'
+import { cn, curencyFormatter } from '@/lib/utils'
 import { useAddItem } from './AddItemSheet'
+import { paidTiming } from './paidTiming'
 import { CurrencyField } from './forms/CurrencyField'
 import { MoveEntryItems } from './forms/MoveEntryItems'
 import { UnsavedChangesGuard } from './UnsavedChangesGuard'
@@ -81,7 +90,21 @@ type Props = {
 	readOnly?: boolean
 }
 
-type Draft = { id: string; name: string; amount: number }
+type Draft = {
+	id: string
+	name: string
+	amount: number
+	/** Rows of an amortization table only. */
+	dueDate?: string
+	paidOn?: string
+}
+
+type DraftErrors = {
+	name?: string
+	amount?: string
+	dueDate?: string
+	paidOn?: string
+}
 
 export function EntryItemsSection({
 	entryItem,
@@ -102,10 +125,7 @@ export function EntryItemsSection({
 	const [search, setSearch] = useState('')
 	const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
 	const [draft, setDraft] = useState<Draft | null>(null)
-	const [draftErrors, setDraftErrors] = useState<{
-		name?: string
-		amount?: string
-	}>({})
+	const [draftErrors, setDraftErrors] = useState<DraftErrors>({})
 	const [deleteIds, setDeleteIds] = useState<string[] | null>(null)
 	const [moveOpen, setMoveOpen] = useState(false)
 	const [isPending, startTransition] = useTransition()
@@ -115,12 +135,30 @@ export function EntryItemsSection({
 	const itemsLabel = common(`label_${entryItem}`, { count: 2 })
 	const itemsLabelLower = itemsLabel.toLowerCase()
 	const money = (value: number) => curencyFormatter(value, locale)
+	// A calendar date (`YYYY-MM-DD`) or a timestamp
+	const dateText = (value: string | Date) =>
+		format.dateTime(
+			typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+				? parseDateString(value)
+				: new Date(value),
+			{ year: 'numeric', month: 'short', day: 'numeric' },
+		)
 
-	// Oldest first to build the running balance, shown newest first.
+	// Installments of a loan with an amortization table carry a due date and a
+	// paid state; payments made outside the table (extra) have neither.
+	const hasTable = isInstallment && items.some(item => item.dueDate != null)
+	const today = todayDateString()
+
+	// Oldest first to build the running balance, shown newest first. A table
+	// is shown in schedule order instead.
 	const rows = useMemo(() => {
-		const chronological = [...items].sort(
-			(a, b) =>
-				new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+		const dateOf = (item: (typeof items)[number]) =>
+			item.dueDate ?? toDateString(new Date(item.createdAt))
+		const chronological = [...items].sort((a, b) =>
+			hasTable
+				? dateOf(a).localeCompare(dateOf(b)) ||
+					new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+				: new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
 		)
 		const withBalance = []
 		let running = 0
@@ -129,19 +167,24 @@ export function EntryItemsSection({
 			running += item.amount
 			withBalance.push({
 				...item,
-				balanceAfter: total - running,
+				// A table's projection never goes below zero (extra payments can overpay it)
+				balanceAfter: hasTable ? Math.max(total - running, 0) : total - running,
 				share: total > 0 ? (item.amount / total) * 100 : 0,
 			})
 		}
 
-		return withBalance.reverse()
-	}, [items, total])
+		return hasTable ? withBalance : withBalance.reverse()
+	}, [items, total, hasTable])
 
 	const query = normalizeSearch(search)
 	const visibleRows = query
 		? rows.filter(row => normalizeSearch(row.name).includes(query))
 		: rows
-	const visibleSum = visibleRows.reduce((sum, row) => sum + row.amount, 0)
+	// A table lists rows that are not paid yet: the footer adds up what is paid.
+	const visibleSum = visibleRows.reduce(
+		(sum, row) => sum + (hasTable && row.isPaid === false ? 0 : row.amount),
+		0,
+	)
 
 	// Selection can outlive a row (deleted, moved): only count rows still there.
 	const selectedIds = rows
@@ -157,7 +200,10 @@ export function EntryItemsSection({
 	const isDraftDirty =
 		draft != null &&
 		original != null &&
-		(draft.name !== original.name || draft.amount !== original.amount)
+		(draft.name !== original.name ||
+			draft.amount !== original.amount ||
+			draft.dueDate !== (original.dueDate ?? undefined) ||
+			draft.paidOn !== (original.paidOn ?? undefined))
 
 	const addLabel = forms(`label_add_${entryType}_item`)
 	const addHref = `/dashboard/${entryType}/${parentId}/${entryItem}/new`
@@ -180,8 +226,14 @@ export function EntryItemsSection({
 			return next
 		})
 
-	const startEdit = (row: Draft) => {
-		setDraft({ id: row.id, name: row.name, amount: row.amount })
+	const startEdit = (row: (typeof items)[number]) => {
+		setDraft({
+			id: row.id,
+			name: row.name,
+			amount: row.amount,
+			dueDate: row.dueDate ?? undefined,
+			paidOn: row.paidOn ?? undefined,
+		})
 		setDraftErrors({})
 	}
 
@@ -193,20 +245,45 @@ export function EntryItemsSection({
 	const saveEdit = () => {
 		if (draft == null) return
 
+		// Dates only belong to the rows of an amortization table
+		const isScheduledRow = original?.dueDate != null
+		const isPaidRow = original?.isPaid !== false
 		const parsed = getEntryItemsSchema(forms('required')).safeParse({
-			items: [draft],
+			items: [
+				{
+					id: draft.id,
+					name: draft.name,
+					amount: draft.amount,
+					...(isScheduledRow && {
+						dueDate: draft.dueDate || undefined,
+						paidOn: isPaidRow ? draft.paidOn || null : null,
+					}),
+				},
+			],
 		})
+		const errors: DraftErrors = {}
 
 		if (!parsed.success) {
-			const errors: { name?: string; amount?: string } = {}
-
 			for (const issue of parsed.error.issues) {
 				const field = issue.path[2]
-				if ((field === 'name' || field === 'amount') && !errors[field]) {
+				if (
+					(field === 'name' || field === 'amount' || field === 'dueDate') &&
+					!errors[field]
+				) {
 					errors[field] = issue.message
 				}
 			}
+		}
 
+		if (isScheduledRow && !draft.dueDate) {
+			errors.dueDate = forms('error_due_date_required')
+		}
+
+		if (isScheduledRow && isPaidRow && draft.paidOn && draft.paidOn > today) {
+			errors.paidOn = forms('error_paid_on_future')
+		}
+
+		if (!parsed.success || Object.keys(errors).length > 0) {
 			setDraftErrors(errors)
 			// Once the errors are rendered, put focus on the first invalid field.
 			requestAnimationFrame(() =>
@@ -239,6 +316,19 @@ export function EntryItemsSection({
 		if (event.key === 'Enter') saveEdit()
 		if (event.key === 'Escape') cancelEdit()
 	}
+
+	const togglePaid = (id: string, isPaid: boolean) =>
+		startTransition(async () => {
+			const response = await setInstallmentPaid({
+				id,
+				parentId,
+				isPaid,
+				...(isPaid && { paidOn: todayDateString() }),
+			})
+
+			if (response.error) toast.error(response.message)
+			else toast.success(response.message)
+		})
 
 	const confirmDelete = () => {
 		if (deleteIds == null) return
@@ -302,7 +392,7 @@ export function EntryItemsSection({
 		)
 	}
 
-	const columnCount = readOnly ? 4 : 6
+	const columnCount = (readOnly ? 4 : 6) + (hasTable ? 1 : 0)
 
 	return (
 		<div className='space-y-3'>
@@ -403,6 +493,8 @@ export function EntryItemsSection({
 							<TableHead>{t('col_date')}</TableHead>
 							<TableHead>{t('col_name')}</TableHead>
 							<TableHead className='text-right'>{t('col_amount')}</TableHead>
+							{hasTable && <TableHead>{t('col_paid_on')}</TableHead>}
+							{hasTable && <TableHead>{t('col_status')}</TableHead>}
 							<TableHead className='hidden text-right sm:table-cell'>
 								{t(isInstallment ? 'col_balance_after' : 'col_share_of_quota')}
 							</TableHead>
@@ -444,12 +536,48 @@ export function EntryItemsSection({
 												/>
 											</TableCell>
 										)}
-										<TableCell className='whitespace-nowrap text-muted-foreground'>
-											{format.dateTime(new Date(row.createdAt), {
-												year: 'numeric',
-												month: 'short',
-												day: 'numeric',
-											})}
+										<TableCell
+											className={cn(
+												'whitespace-nowrap text-muted-foreground',
+												isEditing &&
+													draft &&
+													row.dueDate != null &&
+													'align-top',
+											)}
+										>
+											{isEditing && draft && row.dueDate != null ? (
+												<DateCellInput
+													value={draft.dueDate ?? ''}
+													onChange={dueDate =>
+														setDraft({
+															...draft,
+															dueDate: dueDate || undefined,
+														})
+													}
+													label={t('col_due_date')}
+													error={draftErrors.dueDate}
+													errorId='item-edit-due-date-error'
+												/>
+											) : (
+												<>
+													{dateText(row.dueDate ?? row.createdAt)}
+													{row.originalDueDate != null &&
+														row.dueDate != null &&
+														row.originalDueDate !== row.dueDate && (
+															<span className='block text-xs'>
+																<Badge
+																	variant='outline'
+																	className='mr-1 px-1.5 py-0 text-[10px]'
+																>
+																	{t('label_due_date_edited')}
+																</Badge>{' '}
+																{t('label_due_date_was', {
+																	date: dateText(row.originalDueDate),
+																})}
+															</span>
+														)}
+												</>
+											)}
 										</TableCell>
 										{isEditing && draft ? (
 											<>
@@ -499,6 +627,28 @@ export function EntryItemsSection({
 														</p>
 													)}
 												</TableCell>
+												{hasTable && (
+													<TableCell className='align-top'>
+														{row.dueDate != null && row.isPaid !== false ? (
+															<DateCellInput
+																value={draft.paidOn ?? ''}
+																max={today}
+																onChange={paidOn =>
+																	setDraft({
+																		...draft,
+																		paidOn: paidOn || undefined,
+																	})
+																}
+																label={t('col_paid_on')}
+																error={draftErrors.paidOn}
+																errorId='item-edit-paid-on-error'
+															/>
+														) : (
+															<span className='text-muted-foreground'>—</span>
+														)}
+													</TableCell>
+												)}
+												{hasTable && <TableCell />}
 												<TableCell className='hidden sm:table-cell' />
 												<TableCell className='text-right align-top'>
 													<div className='flex justify-end gap-1'>
@@ -538,6 +688,25 @@ export function EntryItemsSection({
 												<TableCell className='text-right tabular-nums'>
 													{money(row.amount)}
 												</TableCell>
+												{hasTable && (
+													<TableCell className='whitespace-nowrap text-muted-foreground'>
+														{row.dueDate != null &&
+														row.isPaid !== false &&
+														row.paidOn
+															? dateText(row.paidOn)
+															: '—'}
+													</TableCell>
+												)}
+												{hasTable && (
+													<TableCell>
+														<RowStatus
+															row={row}
+															today={today}
+															readOnly={readOnly || isPending}
+															onTogglePaid={togglePaid}
+														/>
+													</TableCell>
+												)}
 												<TableCell className='hidden text-right text-muted-foreground tabular-nums sm:table-cell'>
 													{isInstallment
 														? money(row.balanceAfter)
@@ -582,11 +751,12 @@ export function EntryItemsSection({
 					<TableFooter>
 						<TableRow>
 							<TableCell colSpan={readOnly ? 2 : 3}>
-								{t('label_items_total')}
+								{hasTable ? t('label_kpi_paid') : t('label_items_total')}
 							</TableCell>
 							<TableCell className='text-right tabular-nums'>
 								{money(visibleSum)}
 							</TableCell>
+							{hasTable && <TableCell colSpan={2} />}
 							<TableCell
 								colSpan={readOnly ? 1 : 2}
 								className='hidden sm:table-cell'
@@ -660,5 +830,105 @@ function ArchivedNote() {
 			<ArchiveIcon aria-hidden />
 			<AlertDescription>{t('label_archived_readonly')}</AlertDescription>
 		</Alert>
+	)
+}
+
+/**
+ * Paid state of a row of an amortization table, with a checkbox to change it.
+ * Payments made outside the table (no due date) are always paid.
+ */
+function RowStatus({
+	row,
+	today,
+	readOnly,
+	onTogglePaid,
+}: {
+	row: {
+		id: string
+		name: string
+		dueDate?: string | null
+		isPaid?: boolean
+		paidOn?: string | null
+	}
+	today: string
+	readOnly: boolean
+	onTogglePaid: (id: string, isPaid: boolean) => void
+}) {
+	const t = useTranslations('dashboard')
+
+	if (row.dueDate == null) {
+		return (
+			<Badge variant='outline' className='px-2 py-0.5 text-xs'>
+				{t('status_extra')}
+			</Badge>
+		)
+	}
+
+	const isPaid = row.isPaid !== false
+	const status = isPaid
+		? ({ key: 'paid', label: t('status_row_paid') } as const)
+		: row.dueDate < today
+			? ({ key: 'overdue', label: t('status_row_overdue') } as const)
+			: ({ key: 'inProgress', label: t('status_scheduled') } as const)
+
+	return (
+		<div className='space-y-1'>
+			<div className='flex items-center gap-2'>
+				<Checkbox
+					checked={isPaid}
+					disabled={readOnly}
+					onCheckedChange={checked => onTogglePaid(row.id, checked === true)}
+					aria-label={t('label_toggle_paid', { name: row.name })}
+				/>
+				<Badge
+					variant='outline'
+					className={cn('px-2 py-0.5 text-xs', STATUS_STYLES[status.key].badge)}
+				>
+					{status.label}
+				</Badge>
+			</div>
+			{isPaid && row.paidOn && (
+				<p className='pl-6 text-xs text-muted-foreground'>
+					{paidTiming(daysBetweenDateStrings(row.paidOn, row.dueDate), t)}
+				</p>
+			)}
+		</div>
+	)
+}
+
+/** A date input inside a table cell, with its error underneath. */
+function DateCellInput({
+	value,
+	onChange,
+	label,
+	max,
+	error,
+	errorId,
+}: {
+	value: string
+	onChange: (value: string) => void
+	label: string
+	max?: string
+	error?: string
+	errorId: string
+}) {
+	return (
+		<>
+			<Input
+				type='date'
+				value={value}
+				max={max}
+				onChange={event => onChange(event.target.value)}
+				aria-label={label}
+				aria-invalid={error != null}
+				aria-describedby={error ? errorId : undefined}
+				className='min-w-36'
+			/>
+			{error && (
+				<p id={errorId} className='mt-1 text-xs text-destructive'>
+					{error}
+				</p>
+			)}
+		</>
 	)
 }
