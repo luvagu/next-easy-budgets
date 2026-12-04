@@ -19,6 +19,7 @@ import { EntryItemsSection } from '@/features/shared/components/EntryItemsSectio
 import { EntrySummary } from '@/features/shared/components/EntrySummary'
 import { getBudget, getBudgets } from '@/features/budgets/db/budgets'
 import { getLoan } from '@/features/loans/db/loans'
+import { getScheduledInfo } from '@/lib/entryStatus'
 import { Badge } from '@/components/ui/badge'
 import { FreshOnNavigation } from '@/app/[locale]/dashboard/_components/FreshOnNavigation'
 
@@ -49,7 +50,12 @@ export default async function EditEntryPage({
 		: ENTRY_TYPES.INSTALLMENT
 
 	const budgetData = isBudget ? await getBudget({ id, userId }) : undefined
-	const loanData = isLoan ? await getLoan({ id, userId }) : undefined
+	const loan = isLoan ? await getLoan({ id, userId }) : undefined
+	// Loans with an amortization table: which installments are still scheduled
+	const loanData = loan && {
+		...loan,
+		scheduled: getScheduledInfo(loan.loanInstallments),
+	}
 
 	const entryData = budgetData || loanData
 

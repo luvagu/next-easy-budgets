@@ -17,16 +17,49 @@ import {
 	deleteInstallment as deleteInstallmentDB,
 	deleteInstallments as deleteInstallmentsDB,
 	updateLoanInstallments as updateLoanInstallmentsDB,
+	setInstallmentPaid as setInstallmentPaidDB,
+	type ScheduledInstallment,
 } from '@/features/loans/db/loans'
 import { getTranslations } from 'next-intl/server'
+import { addDaysToToday } from '@/lib/dates'
 
 const LoanEntrySchema = getLoanEntrySchema()
 const CreateLoanEntrySchema = getCreateLoanEntrySchema()
-const EntryItemSchema = getEntryItemSchema()
+const EntryItemSchema = getEntryItemSchema('Required', { nameOptional: true })
 const UpdateEntryItemsSchema = getEntryItemsSchema()
+
+/**
+ * A paid-on date cannot be in the future. The browser's "today" can be a day
+ * ahead of the server's, so one day of slack is allowed.
+ */
+const isNotFutureDate = (value: string) => value <= addDaysToToday(1)
+
+/** The rows of an imported amortization table. */
+const ScheduledRowsSchema = z
+	.array(
+		z.object({
+			dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+			amount: z.number().positive(),
+			isPaid: z.boolean(),
+		}),
+	)
+	.max(600)
+
+/** Named after their order in the table: "Installment 1", "Installment 2"... */
+function nameScheduledRows(
+	rows: z.infer<typeof ScheduledRowsSchema>,
+	baseName: string,
+): ScheduledInstallment[] {
+	return [...rows]
+		.sort((a, b) =>
+			a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : 0,
+		)
+		.map((row, index) => ({ ...row, name: `${baseName} ${index + 1}` }))
+}
 
 export async function createLoan(
 	unsafeData: z.infer<typeof LoanEntrySchema>,
+	unsafeScheduled?: z.infer<typeof ScheduledRowsSchema>,
 ): Promise<
 	| { error: true; message: string; reason?: string }
 	| { error: false; message: string; id: string }
@@ -35,9 +68,10 @@ export async function createLoan(
 	const t = await getTranslations('server_messages')
 
 	const { success, data } = CreateLoanEntrySchema.safeParse(unsafeData)
+	const scheduled = ScheduledRowsSchema.safeParse(unsafeScheduled ?? [])
 	const errorMessage = t('error_creating_loan')
 
-	if (!success || userId == null) {
+	if (!success || !scheduled.success || userId == null) {
 		return {
 			error: true,
 			message: errorMessage,
@@ -47,10 +81,13 @@ export async function createLoan(
 	let newLoan
 
 	try {
-		newLoan = await createLoanDB({
-			...data,
-			clerkUserId: userId,
-		})
+		newLoan = await createLoanDB(
+			{
+				...data,
+				clerkUserId: userId,
+			},
+			nameScheduledRows(scheduled.data, t('default_installment_name')),
+		)
 	} catch {
 		return {
 			error: true,
@@ -72,14 +109,16 @@ export async function createLoan(
 export async function updateLoan(
 	id: string,
 	unsafeData: z.infer<typeof LoanEntrySchema>,
+	unsafeScheduled?: z.infer<typeof ScheduledRowsSchema>,
 ): Promise<{ error: boolean; message: string; reason?: string } | undefined> {
 	const { userId } = await auth()
 	const t = await getTranslations('server_messages')
 
 	const { success, data } = LoanEntrySchema.safeParse(unsafeData)
+	const scheduled = ScheduledRowsSchema.safeParse(unsafeScheduled ?? [])
 	const errorMessage = t('error_updating_loan')
 
-	if (!success || userId == null) {
+	if (!success || !scheduled.success || userId == null) {
 		return {
 			error: true,
 			message: errorMessage,
@@ -87,10 +126,14 @@ export async function updateLoan(
 	}
 
 	try {
-		await updateLoanDB(data, {
-			id,
-			userId,
-		})
+		await updateLoanDB(
+			data,
+			{
+				id,
+				userId,
+			},
+			nameScheduledRows(scheduled.data, t('default_installment_name')),
+		)
 
 		return {
 			error: false,
@@ -176,7 +219,14 @@ export async function createInstallment(
 	}
 
 	try {
-		await createInstallmentDB({ ...data, parentId }, { userId })
+		await createInstallmentDB(
+			{
+				...data,
+				name: data.name || t('default_installment_name'),
+				parentId,
+			},
+			{ userId },
+		)
 	} catch {
 		return {
 			error: true,
@@ -185,6 +235,70 @@ export async function createInstallment(
 	}
 
 	return { error: false, message: t('success_creating_installment') }
+}
+
+/**
+ * Marks a scheduled installment as paid (optionally correcting the amount that
+ * was really paid and the name) or puts it back to scheduled.
+ */
+export async function setInstallmentPaid({
+	id,
+	parentId,
+	isPaid,
+	paidOn,
+	amount,
+	name,
+}: {
+	id: string
+	parentId: string
+	isPaid: boolean
+	/** `YYYY-MM-DD`: the day it was paid (default today). */
+	paidOn?: string
+	amount?: number
+	name?: string
+}): Promise<{ error: boolean; message: string }> {
+	const { userId } = await auth()
+	const t = await getTranslations('server_messages')
+
+	const errorMessage = t('error_updating_installment')
+	const input = z
+		.object({
+			isPaid: z.boolean(),
+			paidOn: z
+				.string()
+				.regex(/^\d{4}-\d{2}-\d{2}$/)
+				.refine(isNotFutureDate)
+				.optional(),
+			amount: z.number().positive().optional(),
+			name: z.string().trim().min(3).optional(),
+		})
+		.safeParse({ isPaid, paidOn, amount, name: name || undefined })
+
+	if (userId == null || !input.success) {
+		return { error: true, message: errorMessage }
+	}
+
+	try {
+		const isSuccess = await setInstallmentPaidDB({
+			id,
+			parentId,
+			userId,
+			...input.data,
+		})
+
+		return {
+			error: !isSuccess,
+			message: isSuccess
+				? t(
+						isPaid
+							? 'success_marking_installment_paid'
+							: 'success_marking_installment_scheduled',
+					)
+				: errorMessage,
+		}
+	} catch {
+		return { error: true, message: errorMessage }
+	}
 }
 
 export async function deleteInstallment({
@@ -254,7 +368,10 @@ export async function updateLoanInstallments(
 		!success ||
 		userId == null ||
 		data.items == null ||
-		data.items.length === 0
+		data.items.length === 0 ||
+		data.items.some(
+			item => item.paidOn != null && !isNotFutureDate(item.paidOn),
+		)
 	) {
 		return {
 			error: true,

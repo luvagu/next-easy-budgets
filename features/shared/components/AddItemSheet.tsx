@@ -27,10 +27,10 @@ import {
 import { Spinner } from '@/components/ui/spinner'
 import { ENTRY_TYPES, FormItemType } from '@/constants/types'
 import { createExpense } from '@/features/budgets/actions/budgets'
-import { createInstallment } from '@/features/loans/actions/loans'
 import { getEntryItemSchema } from '@/features/shared/schemas/entries'
 import type { LoanLike } from '@/lib/entryStatus'
 import { EntryItemFields } from './forms/EntryItemFields'
+import { useScheduledPayment } from './forms/useScheduledPayment'
 
 type ItemFormValues = z.infer<ReturnType<typeof getEntryItemSchema>>
 
@@ -67,10 +67,17 @@ export function AddItemSheetProvider({
 	const entry = isExpense ? ENTRY_TYPES.BUDGET : ENTRY_TYPES.LOAN
 
 	const form = useForm<ItemFormValues>({
-		resolver: zodResolver(getEntryItemSchema(t('required'))),
+		resolver: zodResolver(
+			getEntryItemSchema(t('required'), {
+				nameOptional: entryItem === ENTRY_TYPES.INSTALLMENT,
+			}),
+		),
 		mode: 'onTouched',
 		defaultValues: { name: '', amount: 0 },
 	})
+
+	const { payMode, changePayMode, next, save, resetForm, paidOn } =
+		useScheduledPayment({ loan, form })
 
 	// The button that opened the sheet. It can be gone by the time the sheet
 	// closes (the empty-state button disappears once an item exists, a refresh
@@ -88,7 +95,7 @@ export function AddItemSheetProvider({
 
 	const submit = (keepOpen: boolean) =>
 		form.handleSubmit(async values => {
-			const action = isExpense ? createExpense : createInstallment
+			const action = isExpense ? createExpense : save
 			const response = await action(values, parentId)
 
 			if (response.error) {
@@ -97,7 +104,7 @@ export function AddItemSheetProvider({
 			}
 
 			toast.success(response.message)
-			form.reset()
+			resetForm()
 
 			if (keepOpen) {
 				// After the buttons are re-enabled, or focus falls back to the dialog.
@@ -109,7 +116,7 @@ export function AddItemSheetProvider({
 
 	const onOpenChange = (next: boolean) => {
 		setOpen(next)
-		if (!next) form.reset()
+		if (!next) resetForm()
 	}
 
 	const isPending = form.formState.isSubmitting
@@ -146,6 +153,9 @@ export function AddItemSheetProvider({
 								entryItem={entryItem}
 								remaining={remaining}
 								loan={loan}
+								payMode={payMode}
+								onPayModeChange={changePayMode}
+								paidOn={paidOn}
 							/>
 							<SheetFooter className='mt-auto flex-col gap-2 p-0 sm:flex-row sm:justify-end'>
 								<Button
@@ -165,7 +175,9 @@ export function AddItemSheetProvider({
 								</Button>
 								<Button type='submit' disabled={isPending}>
 									{isPending && <Spinner aria-hidden />}
-									{t(`label_create_${entryItem}`)}
+									{next != null && payMode === 'scheduled'
+										? t('label_mark_paid')
+										: t(`label_create_${entryItem}`)}
 								</Button>
 							</SheetFooter>
 						</form>

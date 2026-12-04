@@ -11,6 +11,7 @@ import {
 } from '@/constants/types'
 import { getBudget } from '@/features/budgets/db/budgets'
 import { getLoan } from '@/features/loans/db/loans'
+import { getScheduledInfo } from '@/lib/entryStatus'
 import { EntrySummary } from '@/features/shared/components/EntrySummary'
 import { EntryItemForm } from '@/features/shared/components/forms/EntryItemForm'
 import { Link } from '@/i18n/navigation'
@@ -37,7 +38,11 @@ export default async function NewEntryItemPage({
 	if ((!isBudget && !isLoan) || item !== expectedItem) notFound()
 
 	const budget = isBudget ? await getBudget({ id, userId }) : undefined
-	const loan = isLoan ? await getLoan({ id, userId }) : undefined
+	const loanRow = isLoan ? await getLoan({ id, userId }) : undefined
+	const loan = loanRow && {
+		...loanRow,
+		scheduled: getScheduledInfo(loanRow.loanInstallments),
+	}
 	const entryData = budget || loan
 
 	if (!entryData) notFound()

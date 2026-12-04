@@ -1,0 +1,1 @@
+ALTER TABLE "installments" ADD COLUMN "original_due_date" date;

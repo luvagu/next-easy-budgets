@@ -53,6 +53,17 @@ export const InstallmentsTable = pgTable(
 			.references(() => LoansTable.id, { onDelete: 'cascade' }),
 		name: text('name').notNull(),
 		amount: real('amount').notNull(),
+		/**
+		 * Scheduled installment (from an amortization table): the date it is due.
+		 * Null for a payment made outside a schedule.
+		 */
+		dueDate: date('due_date', { mode: 'string' }),
+		/** Only paid installments count toward the loan's paid total. */
+		isPaid: boolean('is_paid').notNull().default(true),
+		/** The day a scheduled installment was actually paid (null if unpaid or unknown). */
+		paidOn: date('paid_on', { mode: 'string' }),
+		/** Set once the due date is edited: the date the table originally had. */
+		originalDueDate: date('original_due_date', { mode: 'string' }),
 		createdAt,
 		updatedAt,
 	},

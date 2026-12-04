@@ -29,7 +29,62 @@ export const LOAN_STATUSES: LoanStatus[] = [
 ]
 export const BUDGET_STATUSES: BudgetStatus[] = ['over', 'warning', 'healthy']
 
+/** What a loan's amortization table (installments with a due date) still has to pay. */
+export type ScheduledInfo = {
+	/** Rows in the table. */
+	total: number
+	/** Rows not paid yet. */
+	left: number
+	/** The earliest row not paid yet. */
+	next: {
+		id: string
+		name: string
+		n: number
+		dueDate: string
+		amount: number
+	} | null
+	/** Due date of the row after `next`: the next due once `next` is paid. */
+	afterNext: string | null
+}
+
+type ScheduledItem = {
+	id: string
+	name: string
+	amount: number
+	dueDate?: string | null
+	isPaid?: boolean
+}
+
+/** Null when the loan has no amortization table (all its installments are plain payments). */
+export function getScheduledInfo(items: ScheduledItem[]): ScheduledInfo | null {
+	const rows = items
+		.filter(item => item.dueDate != null)
+		.sort((a, b) => (a.dueDate as string).localeCompare(b.dueDate as string))
+
+	if (rows.length === 0) return null
+
+	const unpaid = rows.filter(row => row.isPaid === false)
+	const first = unpaid[0]
+
+	return {
+		total: rows.length,
+		left: unpaid.length,
+		next: first
+			? {
+					id: first.id,
+					name: first.name,
+					n: rows.indexOf(first) + 1,
+					dueDate: first.dueDate as string,
+					amount: first.amount,
+				}
+			: null,
+		afterNext: unpaid[1]?.dueDate ?? null,
+	}
+}
+
 export type LoanLike = {
+	/** Set for a loan with an amortization table (see `getScheduledInfo`). */
+	scheduled?: ScheduledInfo | null
 	totalDebt?: number | null
 	installmensTotal?: number | null
 	dueAmount?: number | null
@@ -79,9 +134,16 @@ export function getLoanDisplayDate(
  * schedule date left; null without a recurring schedule and pay off date.
  */
 export function getSuggestedInstallment(loan: LoanLike) {
-	if (isLoanPaid(loan) || !loan.scheduleType || loan.scheduleType === 'none') {
-		return null
+	if (isLoanPaid(loan)) return null
+
+	// An amortization table says exactly what the next installment is
+	if (loan.scheduled) {
+		return loan.scheduled.next
+			? { amount: loan.scheduled.next.amount, count: loan.scheduled.left }
+			: null
 	}
+
+	if (!loan.scheduleType || loan.scheduleType === 'none') return null
 
 	const count = countInstallmentsLeft(
 		{
@@ -290,9 +352,16 @@ export type LoanScheduleHints = {
 
 /** What the add-installment form tells about the loan's schedule. */
 export function getLoanScheduleHints(loan: LoanLike): LoanScheduleHints | null {
-	if (isLoanPaid(loan) || !loan.scheduleType || loan.scheduleType === 'none') {
-		return null
+	if (isLoanPaid(loan)) return null
+
+	if (loan.scheduled) {
+		return {
+			suggestedAmount: loan.scheduled.next?.amount ?? null,
+			nextDueAfter: loan.scheduled.afterNext,
+		}
 	}
+
+	if (!loan.scheduleType || loan.scheduleType === 'none') return null
 
 	return {
 		suggestedAmount: getSuggestedInstallment(loan)?.amount ?? null,
